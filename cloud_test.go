@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 )
 
@@ -135,4 +136,22 @@ func TestLostServerResponseWarns(t *testing.T) {
 	if err := r.start(t.Context()); err == nil || !strings.Contains(err.Error(), "idle shutdown") {
 		t.Fatal(err)
 	}
+}
+
+func TestSlowServerCreationUsesConfiguredDeadline(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		ctx, cancel := context.WithTimeout(t.Context(), 90*time.Second)
+		defer cancel()
+		r := fake(t, step{"POST", startRoute, `{"status":"READY","serverType":"TEAM_TEST","placeVersion":7,"path":"game-servers/job"}`, 200})
+		original := r.client.Transport
+		r.client.Transport = transport(func(req *http.Request) (*http.Response, error) {
+			if err := wait(req.Context(), 45*time.Second); err != nil {
+				return nil, err
+			}
+			return original.RoundTrip(req)
+		})
+		if err := r.start(ctx); err != nil {
+			t.Fatal(err)
+		}
+	})
 }

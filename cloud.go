@@ -67,7 +67,7 @@ func (r *cloud) request(ctx context.Context, method, route string, data any) (re
 		// ID even if SIGINT arrives. Retries and readiness still use the caller.
 		attempt := ctx
 		if method == "POST" && strings.HasSuffix(route, "/game-servers") {
-			detached, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
+			detached, cancel := context.WithCancel(context.WithoutCancel(ctx))
 			defer cancel()
 			stop := context.AfterFunc(ctx, func() { time.AfterFunc(5*time.Second, cancel) })
 			defer stop()
