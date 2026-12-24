@@ -1,3 +1,5 @@
+[Quickstart](../../README.md#quickstart) · [CLI guide](../index.md) · [Roblox setup](../remote.md) · [CI and JSON](../ci.md) · **Troubleshooting**
+
 # Roblox behavior and troubleshooting
 
 The Go CLI was tested on a private mock place on 2026-12-24. Two concurrent builds kept distinct markers in both environments. A failed assertion contract and an interrupted wait both resulted in acknowledged server shutdown. Recheck these observations when the Roblox APIs change.
