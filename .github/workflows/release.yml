@@ -1,0 +1,53 @@
+name: Prepare a release
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Reviewed version without v (for example 0.1.0)
+        required: true
+        type: string
+permissions:
+  contents: read
+jobs:
+  draft:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      attestations: write
+      id-token: write
+    env:
+      VERSION: ${{ inputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - name: Verify release commit
+        run: |
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          grep -Fx "## $VERSION" CHANGELOG.md
+          go test -race ./...
+          git tag "v$VERSION"
+      - uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7.3.0
+        with:
+          version: v2.20.7
+          args: release --clean --skip=publish
+      - name: Check packaged binary
+        run: |
+          cd dist
+          sha256sum -c checksums.txt
+          unzip -q ./*x86_64.zip -d "$RUNNER_TEMP/unpacked"
+          test "$("$RUNNER_TEMP/unpacked/rehearse" --version)" = "$VERSION"
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: dist/*.zip
+      - name: Stage draft for review
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "v$VERSION" dist/*.zip dist/checksums.txt --target "$GITHUB_SHA" --draft --generate-notes

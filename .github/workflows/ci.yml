@@ -1,0 +1,46 @@
+name: CI
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  verify:
+    name: Verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - name: Check pull request title
+        if: github.event_name == 'pull_request'
+        env:
+          TITLE: ${{ github.event.pull_request.title }}
+        run: |
+          pattern='^(feat|fix|docs|ci|chore|test|refactor|build|perf|revert)(\([^)]+\))?!?:\ .+'
+          [[ "$TITLE" =~ $pattern ]]
+      - name: Verify source and tests
+        run: |
+          test -z "$(gofmt -l .)"
+          go mod verify
+          go mod tidy -diff
+          go vet ./...
+          go test -race ./...
+          go build -o "$RUNNER_TEMP/rehearse" .
+          "$RUNNER_TEMP/rehearse" list --config examples/minimal/rehearse.toml --json | jq -e '.tests | length == 1'
+      - uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7.3.0
+        with:
+          version: v2.20.7
+          args: release --snapshot --clean
+      - name: Test packaged executable
+        run: |
+          cd dist
+          sha256sum -c checksums.txt
+          unzip -t ./*aarch64.zip
+          unzip -q ./*x86_64.zip -d "$RUNNER_TEMP/unpacked"
+          "$RUNNER_TEMP/unpacked/rehearse" --version
