@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"github.com/bmatcuk/doublestar/v4"
@@ -53,7 +54,20 @@ func load(path string) (config, error) {
 	if e != nil {
 		return c, e
 	}
-	if e = toml.Unmarshal(b, &c); e != nil {
+	if e = toml.NewDecoder(bytes.NewReader(b)).DisallowUnknownFields().Decode(&c); e != nil {
+		var unknown *toml.StrictMissingError
+		if errors.As(e, &unknown) {
+			var keys []string
+			for _, item := range unknown.Errors {
+				keys = append(keys, strings.Join(item.Key(), "."))
+			}
+			return c, fmt.Errorf("%s: unknown settings: %s", path, strings.Join(keys, ", "))
+		}
+		var issue *toml.DecodeError
+		if errors.As(e, &issue) {
+			line, col := issue.Position()
+			return c, fmt.Errorf("%s:%d:%d: %w", path, line, col, e)
+		}
 		return c, e
 	}
 	return c, os.Chdir(filepath.Dir(path))
@@ -71,7 +85,7 @@ func (c config) settings(name string) suite {
 	}
 	return s
 }
-func (c config) discover(mode, filter string) ([]entry, error) {
+func (c config) discover(mode string, filters ...string) ([]entry, error) {
 	files := []entry{}
 	for _, name := range []string{"local", "engine", "server"} {
 		if mode != "all" && mode != name {
@@ -106,7 +120,7 @@ func (c config) discover(mode, filter string) ([]entry, error) {
 			}
 		next:
 			for _, p := range paths {
-				if !strings.Contains(strings.ToLower(p), strings.ToLower(filter)) {
+				if len(filters) > 0 && !slices.ContainsFunc(filters, func(filter string) bool { return strings.Contains(strings.ToLower(p), strings.ToLower(filter)) }) {
 					continue
 				}
 				for _, x := range s.Exclude {
@@ -126,7 +140,7 @@ func (c config) discover(mode, filter string) ([]entry, error) {
 }
 func (c config) link() (string, error) {
 	if c.Roblox.Universe <= 0 {
-		return "", errors.New("set [roblox] universe to a private testing universe ID")
+		return "", errors.New("set [roblox] universe or ROBLOX_UNIVERSE_ID to a private testing universe ID")
 	}
 	q := url.Values{"prefill": {"1"}}
 	for _, pattern := range []string{"universe-places:%d:write", "universe.place.luau-execution-session:%d:read,write"} {
@@ -135,18 +149,20 @@ func (c config) link() (string, error) {
 	return "https://create.roblox.com/dashboard/credentials?" + q.Encode(), nil
 }
 func (c config) validateRemote() error {
-	if _, e := c.link(); e != nil {
-		return e
-	}
+	_, universeErr := c.link()
+	var placeErr error
 	if c.Roblox.Place <= 0 {
-		return errors.New("set [roblox] place to a private testing place ID")
+		placeErr = errors.New("set [roblox] place or ROBLOX_PLACE_ID to a private testing place ID")
 	}
+	return errors.Join(universeErr, placeErr, c.validateBuild())
+}
+func (c config) validateBuild() error {
 	if (len(c.Build.Command) > 0) == (c.Build.Place != "") {
 		return errors.New("choose exactly one of build.command or build.place")
 	}
 	if c.Build.Place != "" {
 		if !exists(c.Build.Place) {
-			return errors.New("missing prebuilt place")
+			return fmt.Errorf("missing prebuilt place %q", c.Build.Place)
 		}
 	} else if !strings.Contains(strings.Join(c.Build.Command, " "), "{output}") {
 		return errors.New("build.command needs {output}")
@@ -164,10 +180,13 @@ func initialize(universe, place int64) error {
 		build = strings.TrimPrefix(build, "# ")
 	}
 	f, e := os.OpenFile("rehearse.toml", os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0644)
+	if errors.Is(e, os.ErrExist) {
+		return errors.New("rehearse.toml already exists; edit it to change settings")
+	}
 	if e != nil {
 		return e
 	}
-	_, e = fmt.Fprintf(f, "# Private test experience only. Zero disables remote execution.\n[roblox]\nuniverse = %d\nplace = %d\n\n[build]\n%s\n", universe, place, build)
+	_, e = fmt.Fprintf(f, "# Private test experience only. Remote tests fail until IDs are set here or via environment. Use rehearse local for offline runs.\n[roblox]\nuniverse = %d\nplace = %d\n\n[build]\n%s\n", universe, place, build)
 	if err := errors.Join(e, f.Close()); err != nil {
 		return err
 	}

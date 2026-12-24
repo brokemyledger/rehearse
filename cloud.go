@@ -9,6 +9,7 @@ import (
 	"io"
 	"mime/multipart"
 	"net/http"
+	"net/url"
 	"regexp"
 	"strconv"
 	"strings"
@@ -35,6 +36,9 @@ func wait(ctx context.Context, d time.Duration) error {
 }
 
 type reply struct {
+	LuauExecutionSessionTaskLogs    []struct{ Messages []string }
+	GameServerLogs                  []struct{ Message string }
+	NextPageToken                   string
 	Path, Status, State, ServerType string
 	PlaceVersion                    json.Number
 	Done                            bool
@@ -216,9 +220,54 @@ func (r *cloud) stop(ctx context.Context) error {
 
 var testFailure = errors.New("test failed")
 
-func (r *cloud) test(ctx context.Context, source string, seconds int) error {
-	guard := fmt.Sprintf("assert(game.GameId==%d and game.PlaceId==%d and game.PlaceVersion==%d,'Unexpected place version'); local REHEARSE_RUN_ID=%q;\n", r.universe, r.place, r.revision, r.runID)
-	data := map[string]any{"script": guard + strings.TrimPrefix(source, "\ufeff")}
+// Keep Luau directives at the top and put the guard on the first code
+// line. Never skip a block comment, which can end before code on that line.
+func (r *cloud) script(source string) string {
+	source = strings.TrimPrefix(source, "\ufeff")
+	rest := source
+	for len(rest) > 0 {
+		line, tail, found := strings.Cut(rest, "\n")
+		trimmed := strings.TrimSpace(line)
+		if !found || (trimmed != "" && (!strings.HasPrefix(trimmed, "--") || strings.HasPrefix(trimmed, "--["))) {
+			break
+		}
+		rest = tail
+	}
+	guard := fmt.Sprintf("assert(game.GameId==%d and game.PlaceId==%d and game.PlaceVersion==%d,'Unexpected place version'); local REHEARSE_RUN_ID=%q; ", r.universe, r.place, r.revision, r.runID)
+	return source[:len(source)-len(rest)] + guard + rest
+}
+
+func (r *cloud) logs(ctx context.Context, poll string) string {
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	var out capped
+	route := poll + "/logs"
+	for range 5 {
+		page, err := r.request(ctx, "GET", route, nil)
+		if err != nil {
+			return out.buf.String() + "[remote logs unavailable]"
+		}
+		for _, chunk := range page.LuauExecutionSessionTaskLogs {
+			for _, msg := range chunk.Messages {
+				fmt.Fprintln(&out, strings.ReplaceAll(msg, r.key, "[redacted]"))
+			}
+		}
+		for _, line := range page.GameServerLogs {
+			fmt.Fprintln(&out, strings.ReplaceAll(line.Message, r.key, "[redacted]"))
+		}
+		if page.NextPageToken == "" {
+			return strings.TrimRight(out.buf.String(), "\r\n")
+		}
+		if out.buf.Len() >= 65536 {
+			break
+		}
+		route = poll + "/logs?pageToken=" + url.QueryEscape(page.NextPageToken)
+	}
+	return out.buf.String() + "[remote logs truncated]"
+}
+
+func (r *cloud) test(ctx context.Context, source string, seconds int, verbose bool, log *string) error {
+	data := map[string]any{"script": r.script(source)}
 	route := "cloud/v2/" + r.pinned() + "/luau-execution-session-tasks"
 	if r.server != "" {
 		route = r.server + "/tasks"
@@ -252,8 +301,20 @@ func (r *cloud) test(ctx context.Context, source string, seconds int) error {
 			return e
 		}
 	}
+	err := r.outcome(task)
+	if verbose || err != nil {
+		*log = r.logs(ctx, poll)
+	}
+	return err
+}
+func (r *cloud) outcome(task reply) error {
 	if task.State != "COMPLETE" {
-		return fmt.Errorf("%w: Roblox task %s %.1200s", testFailure, task.State, strings.ReplaceAll(string(task.Error), r.key, "[redacted]"))
+		var detail struct{ Message string }
+		_ = json.Unmarshal(task.Error, &detail)
+		if detail.Message == "" {
+			detail.Message = "Roblox task " + task.State
+		}
+		return fmt.Errorf("%w: %.1200s", testFailure, strings.ReplaceAll(detail.Message, r.key, "[redacted]"))
 	}
 	results := task.Output.Results
 	if len(results) == 0 || !(results[0] == true || r.server != "" && results[0] == "true") {

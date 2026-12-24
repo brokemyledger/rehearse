@@ -60,7 +60,7 @@ func TestSaveAndExecute(t *testing.T) {
 	if e := r.save(t.Context(), []byte("test")); e != nil {
 		t.Fatal(e)
 	}
-	if e := r.test(t.Context(), "return true", 90); e != nil {
+	if e := r.test(t.Context(), "return true", 90, false, new(string)); e != nil {
 		t.Fatal(e)
 	}
 }
@@ -74,13 +74,13 @@ func TestRejectUnverifiedSave(t *testing.T) {
 }
 func TestRejectFalseSuccess(t *testing.T) {
 	for _, value := range []string{"", "1", "false", `"true"`, "null", "{}"} {
-		r := fake(t, step{"POST", engine, `{"path":"` + task + `","state":"COMPLETE","output":{"results":[` + value + `]}}`, 200})
-		if r.test(t.Context(), "", 90) == nil {
+		r := fake(t, step{"POST", engine, `{"path":"` + task + `","state":"COMPLETE","output":{"results":[` + value + `]}}`, 200}, step{"GET", "cloud/v2/" + task + "/logs", "{}", 200})
+		if r.test(t.Context(), "", 90, false, new(string)) == nil {
 			t.Fatal(value)
 		}
 	}
 	r := fake(t, step{"POST", engine, `{"path":"` + strings.Replace(task, "/7/", "/8/", 1) + `","state":"COMPLETE","output":{"results":[true]}}`, 200})
-	if r.test(t.Context(), "", 90) == nil {
+	if r.test(t.Context(), "", 90, false, new(string)) == nil {
 		t.Fatal("wrong revision")
 	}
 }
@@ -89,7 +89,7 @@ func TestServerRegistration(t *testing.T) {
 	if e := r.start(t.Context()); e != nil {
 		t.Fatal(e)
 	}
-	if e := r.test(t.Context(), "", 90); e != nil {
+	if e := r.test(t.Context(), "", 90, false, new(string)); e != nil {
 		t.Fatal(e)
 	}
 	if e := r.stop(t.Context()); e != nil {
@@ -154,4 +154,40 @@ func TestSlowServerCreationUsesConfiguredDeadline(t *testing.T) {
 			t.Fatal(err)
 		}
 	})
+}
+
+func TestGuardPreservesSourceLines(t *testing.T) {
+	r := fake(t)
+	src := "--!strict\r\n-- comment\n\nprint(1)\nassert(false)"
+	got := r.script("\ufeff" + src)
+	if !strings.HasPrefix(got, "--!strict\r\n-- comment\n\nassert(game.") || !strings.HasSuffix(got, "; print(1)\nassert(false)") || strings.Count(got, "\n") != strings.Count(src, "\n") {
+		t.Fatal(got)
+	}
+	if strings.HasPrefix(r.script("--[[ comment ]] return true"), "--") {
+		t.Fatal("code before guard")
+	}
+}
+
+func TestFailureLogs(t *testing.T) {
+	r := fake(t, step{"POST", engine, `{"path":"` + task + `","state":"FAILED","error":{"message":"line 2: placeholder"}}`, 200},
+		step{"GET", "cloud/v2/" + task + "/logs", `{"luauExecutionSessionTaskLogs":[{"messages":["hello","placeholder"]}],"nextPageToken":"b"}`, 200},
+		step{"GET", "cloud/v2/" + task + "/logs", `{"luauExecutionSessionTaskLogs":[{"messages":["world"]}]}`, 200})
+	var log string
+	err := r.test(t.Context(), "", 90, false, &log)
+	if err == nil || err.Error() != "test failed: line 2: [redacted]" || log != "hello\n[redacted]\nworld" {
+		t.Fatal(err, log)
+	}
+}
+func TestServerVerboseLogs(t *testing.T) {
+	for _, tc := range []struct {
+		status int
+		want   string
+	}{{200, "hello"}, {403, "[remote logs unavailable]"}} {
+		r := fake(t, step{"POST", job + "/tasks", `{"path":"tasks/t","state":"COMPLETE","output":{"results":["true"]}}`, 200}, step{"GET", job + "/tasks/t/logs", `{"gameServerLogs":[{"message":"hello"}]}`, tc.status})
+		r.server = job
+		var log string
+		if err := r.test(t.Context(), "", 90, true, &log); err != nil || log != tc.want {
+			t.Fatal(err, log)
+		}
+	}
 }
