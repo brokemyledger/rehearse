@@ -11,6 +11,7 @@ Run Luau tests on Linux, in the Roblox engine, or on a running Team Test server.
 With Go 1.27.5 and [Lune](https://lune-org.github.io/docs/) on your PATH, run these commands from this checkout.
 
 ```sh
+# Rokit users can install the example pin with (cd examples/minimal && rokit install)
 go build -o rehearse .
 ./rehearse local --config examples/minimal/rehearse.toml
 ```
