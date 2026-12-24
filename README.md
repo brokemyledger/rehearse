@@ -51,7 +51,7 @@ rehearse --json
 ## Set up Roblox
 
 1. Run `rehearse init` in the project root. Existing config files are preserved.
-2. Edit `rehearse.toml` with your private test IDs and a test build. See [Rojo](examples/rojo/rehearse.toml) and [Rogen](examples/rogen/rehearse.toml).
+2. Edit `rehearse.toml` with a test build. Supply your [private test IDs](docs/index.md#private-test-targets) through the environment or local configuration. See [Rojo](examples/rojo/rehearse.toml) and [Rogen](examples/rogen/rehearse.toml).
 3. Run `rehearse auth` for a Creator Dashboard link. Review the target and permissions. Supply the key through `ROBLOX_API_KEY`.
 4. Add a remote script. Raise an error on failure and explicitly `return true` on success. In Team Test, frameworks can use an [entry script like this TestService example](examples/testservice/tests/server/Example.luau).
 5. Run `rehearse doctor`, then `rehearse engine` or `rehearse server`.

@@ -101,3 +101,58 @@ func TestExplicitEnvPathFromSubdirectory(t *testing.T) {
 		t.Fatal("wrong credential source")
 	}
 }
+
+func TestUnknownConfig(t *testing.T) {
+	t.Chdir(t.TempDir())
+	put(t, "rehearse.toml", "[local]\nrunner=['private-value']")
+	_, err := load("")
+	if err == nil || !strings.Contains(err.Error(), "local.runner") || strings.Contains(err.Error(), "private-value") {
+		t.Fatal(err)
+	}
+}
+func TestPrivateTarget(t *testing.T) {
+	t.Chdir(t.TempDir())
+	put(t, ".env", "ROBLOX_API_KEY=example\nROBLOX_UNIVERSE_ID=11\nROBLOX_PLACE_ID=22")
+	var a app
+	a.env = ".env"
+	var c config
+	if e := a.target(&c); e != nil || c.Roblox.Universe != 11 || c.Roblox.Place != 22 {
+		t.Fatal(c, e)
+	}
+	c.Roblox.Place = 33
+	if a.target(&c) == nil {
+		t.Fatal("accepted conflicting place")
+	}
+	t.Setenv("ROBLOX_UNIVERSE_ID", "invalid")
+	a.env = ""
+	if a.target(&c) == nil {
+		t.Fatal("invalid universe")
+	}
+}
+func TestDoctorAndFilters(t *testing.T) {
+	t.Chdir(t.TempDir())
+	if e := initialize(0, 0); e != nil {
+		t.Fatal(e)
+	}
+	var a app
+	a.json = true
+	if code, e := a.run(t.Context(), "doctor"); code != 0 || e != nil || !strings.HasPrefix(a.Messages[0], "WARN") {
+		t.Fatal(code, e, a.Messages)
+	}
+	if cli(t.Context(), []string{"doctor", "--env-file", "missing", "--json"}) != 3 {
+		t.Fatal("accepted missing file")
+	}
+	for _, f := range []string{"red", "blue", "other"} {
+		put(t, "tests/local/"+f+".luau", "")
+	}
+	files, e := (config{}).discover("local", "red", "BLUE")
+	if e != nil || len(files) != 2 {
+		t.Fatal(files, e)
+	}
+}
+func TestIndentation(t *testing.T) {
+	out, e := command(t.Context(), []string{"printf", "  one\\n  two\\n"}, "{file}", "")
+	if e != nil || out != "  one\n  two" {
+		t.Fatal(out, e)
+	}
+}

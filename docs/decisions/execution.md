@@ -10,7 +10,7 @@ Commands describe where code runs. Local runners own their exit status. Remote e
 
 ## Revision isolation
 
-Concurrent saves can change the latest revision between upload and execution. Require a confirmed unpublished revision for the requested place. Pin both environments to it, verify server identity and prefix scripts with a runtime guard. Never fall back to latest. The guard adds one line to remote source locations.
+Concurrent saves can change the latest revision between upload and execution. Require a confirmed unpublished revision for the requested place. Pin both environments to it, verify server identity and prefix scripts with a runtime guard. Never fall back to latest. The guard shares a source line with the first statement to preserve line numbers and leading Luau directives. Columns on that line can shift.
 
 ## Credentials and release authority
 

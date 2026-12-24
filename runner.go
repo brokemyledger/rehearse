@@ -32,7 +32,7 @@ func command(ctx context.Context, args []string, placeholder, value string) (str
 	for _, v := range os.Environ() {
 		name, _, _ := strings.Cut(v, "=")
 		switch name {
-		case "ROBLOX_API_KEY", "OP_SERVICE_ACCOUNT_TOKEN", "OP_CONNECT_TOKEN", "GITHUB_TOKEN", "GH_TOKEN":
+		case "ROBLOX_UNIVERSE_ID", "ROBLOX_PLACE_ID", "ROBLOX_API_KEY", "OP_SERVICE_ACCOUNT_TOKEN", "OP_CONNECT_TOKEN", "GITHUB_TOKEN", "GH_TOKEN":
 			continue
 		}
 		cmd.Env = append(cmd.Env, v)
@@ -47,7 +47,7 @@ func command(ctx context.Context, args []string, placeholder, value string) (str
 	if ctx.Err() != nil {
 		e = ctx.Err()
 	}
-	return strings.TrimSpace(output.buf.String()), e
+	return strings.TrimRight(output.buf.String(), "\r\n"), e
 }
 func (a *app) seconds(s suite) int {
 	if a.timeout != 0 {
@@ -170,18 +170,25 @@ func (a *app) execute(ctx context.Context, c config) (code int, err error) {
 			var source []byte
 			source, e = os.ReadFile(t.File)
 			if e == nil {
-				e = r.test(test, string(source), a.seconds(s))
+				e = r.test(test, string(source), a.seconds(s), a.verbose, &log)
 			}
 			if e != nil && !errors.Is(e, testFailure) {
 				failureCode = 4
 			}
 		}
 		cancel()
+		if errors.Is(e, context.DeadlineExceeded) {
+			e = fmt.Errorf("%s test timed out after %ds", t.Environment, a.seconds(s))
+		}
 		t.Duration = time.Since(start).Milliseconds()
 		if a.verbose || e != nil {
 			t.Log = log
 			if log != "" && !a.json {
-				fmt.Println(log)
+				if e != nil {
+					fmt.Fprintln(os.Stderr, log)
+				} else {
+					fmt.Println(log)
+				}
 			}
 		}
 		if e != nil {

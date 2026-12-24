@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Fetch engine and server logs on failure or with `--verbose`. Preserve Luau source lines and leading directives.
+- Supply test IDs separately through `ROBLOX_UNIVERSE_ID` and `ROBLOX_PLACE_ID`. Conflicting targets stop before upload.
+- Reject unknown TOML keys. Remove unsupported prototype sections before upgrading.
+- Improve offline diagnostics, timeouts, output indentation and command help. Repeat `--filter` to match any pattern. Human error diagnostics now use stderr.
+
 ## 0.1.0
 
 - Run Luau tests locally, in fresh Roblox engine sessions, or on a shared Team Test server without Studio.

@@ -11,6 +11,7 @@ import (
 	"os/exec"
 	"os/signal"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -19,7 +20,8 @@ import (
 var version = "dev"
 
 type options struct {
-	filter, config, env                       string
+	filters                                   []string
+	config, env                               string
 	timeout                                   int
 	json, verbose, keep, plain, help, version bool
 	universe, place                           int64
@@ -50,7 +52,8 @@ type report struct {
 type app struct {
 	options
 	report
-	key string
+	key  string
+	vars map[string]string
 }
 
 func (a *app) note(tag, msg string) {
@@ -58,13 +61,17 @@ func (a *app) note(tag, msg string) {
 		a.Messages = append(a.Messages, tag+" "+msg)
 		return
 	}
+	out := os.Stdout
+	if tag == "ERROR" || tag == "WARN" || tag == "FAIL" {
+		out = os.Stderr
+	}
 	if !a.plain {
 		color := map[string]int{"PASS": 32, "OK": 32, "FAIL": 31, "ERROR": 31, "WARN": 33, "RUN": 36}[tag]
 		if color != 0 {
 			tag = fmt.Sprintf("\033[%dm%s\033[0m", color, tag)
 		}
 	}
-	fmt.Println(tag, msg)
+	fmt.Fprintln(out, tag, msg)
 }
 func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -77,9 +84,9 @@ func cli(ctx context.Context, args []string) int {
 	start := time.Now()
 	a := app{report: report{Schema: 1, Version: version, Tests: []result{}}}
 	f := pflag.NewFlagSet("rehearse", pflag.ContinueOnError)
-	f.StringVar(&a.filter, "filter", "", "case-insensitive path substring")
-	f.StringVar(&a.config, "config", "", "TOML project file")
-	f.StringVar(&a.env, "env-file", "", "explicit dotenv file for remote tests")
+	f.StringArrayVar(&a.filters, "filter", nil, "match any case-insensitive path substring (repeatable)")
+	f.StringVar(&a.config, "config", "", "TOML file whose directory becomes the project root")
+	f.StringVar(&a.env, "env-file", "", "dotenv file for remote key and test IDs")
 	f.IntVar(&a.timeout, "timeout", 0, "seconds per operation (default 90)")
 	f.Int64Var(&a.universe, "universe", 0, "private test universe ID for init")
 	f.Int64Var(&a.place, "place", 0, "private test place ID for init")
@@ -90,7 +97,20 @@ func cli(ctx context.Context, args []string) int {
 	f.BoolVarP(&a.help, "help", "h", false, "show help")
 	f.BoolVar(&a.version, "version", false, "print version")
 	e := f.Parse(args)
-	if a.help {
+	if a.help || f.Arg(0) == "help" {
+		name := f.Arg(0)
+		if name == "help" {
+			name = f.Arg(1)
+		}
+		if name != "" {
+			hint, ok := commandHelp[name]
+			if !ok {
+				fmt.Fprintf(os.Stderr, "ERROR unknown command %q\n", name)
+				return 2
+			}
+			fmt.Printf("rehearse %s [flags]\n\n%s\n\n%s", name, hint, f.FlagUsages())
+			return 0
+		}
 		fmt.Print(`rehearse [command] [flags]
 
   all      Run discovered environments in order (default)
@@ -181,6 +201,12 @@ func (a *app) run(ctx context.Context, mode string) (int, error) {
 		return 2, e
 	}
 	if mode == "auth" {
+		if _, err := a.variable("ROBLOX_UNIVERSE_ID"); err != nil {
+			return 3, err
+		}
+		if err := a.target(&c); err != nil {
+			return 2, err
+		}
 		link, e := c.link()
 		if e != nil {
 			return 2, e
@@ -192,7 +218,7 @@ func (a *app) run(ctx context.Context, mode string) (int, error) {
 	if mode == "list" || mode == "doctor" {
 		selection = "all"
 	}
-	files, e := c.discover(selection, a.filter)
+	files, e := c.discover(selection, a.filters...)
 	if e != nil {
 		return 2, e
 	}
@@ -212,44 +238,118 @@ func (a *app) run(ctx context.Context, mode string) (int, error) {
 		return 0, nil
 	}
 	if mode == "doctor" {
-		a.note("OK", fmt.Sprintf("%d matching files", len(files)))
-		if local {
-			if _, e = exec.LookPath(c.settings("local").Command[0]); e != nil {
-				return 3, e
-			}
-			a.note("OK", "Local runner available")
+		return a.doctor(c, local, remote)
+	}
+	if remote {
+		if _, e := a.variable("ROBLOX_API_KEY"); e != nil {
+			return 3, e
 		}
-		if remote {
-			if e = c.validateRemote(); e != nil {
-				return 2, e
-			}
-			if len(c.Build.Command) > 0 {
-				if _, e = exec.LookPath(c.Build.Command[0]); e != nil {
-					return 3, e
-				}
-			}
-			a.note("OK", "Remote configuration present")
-			if e = a.credentials(); e != nil {
-				a.note("WARN", e.Error())
-			} else {
-				a.note("OK", "Key present, permissions unchecked")
-			}
+		if e := a.target(&c); e != nil {
+			return 2, e
 		}
-		return 0, nil
 	}
 	if len(files) == 0 {
-		return 2, errors.New("no matching tests")
+		return 2, fmt.Errorf("no matching tests for %s; use rehearse list to check paths", mode)
 	}
 	return a.execute(ctx, c)
 }
-func (a *app) credentials() error {
-	a.key = strings.TrimSpace(os.Getenv("ROBLOX_API_KEY"))
-	if a.env != "" {
-		vars, e := godotenv.Read(a.env)
+func (a *app) variable(name string) (string, error) {
+	if a.env == "" {
+		return strings.TrimSpace(os.Getenv(name)), nil
+	}
+	if a.vars == nil {
+		v, e := godotenv.Read(a.env)
 		if e != nil {
-			return errors.New("cannot read or parse --env-file")
+			return "", fmt.Errorf("cannot read or parse --env-file %q", a.env)
 		}
-		a.key = vars["ROBLOX_API_KEY"]
+		a.vars = v
+	}
+	return a.vars[name], nil
+}
+
+func (a *app) target(c *config) error {
+	for _, field := range []struct {
+		name string
+		dest *int64
+	}{
+		{"ROBLOX_UNIVERSE_ID", &c.Roblox.Universe}, {"ROBLOX_PLACE_ID", &c.Roblox.Place},
+	} {
+		value, e := a.variable(field.name)
+		if e != nil {
+			return e
+		}
+		if value == "" {
+			continue
+		}
+		id, e := strconv.ParseInt(value, 10, 64)
+		if e != nil || id <= 0 {
+			return fmt.Errorf("%s must be a positive integer", field.name)
+		}
+		if *field.dest != 0 && *field.dest != id {
+			return fmt.Errorf("%s conflicts with the configured target; refusing to switch test experiences", field.name)
+		}
+		*field.dest = id
+	}
+	return nil
+}
+
+func (a *app) doctor(c config, local, remote bool) (int, error) {
+	var issues []error
+	if len(a.Tests) == 0 {
+		a.note("WARN", "No matching files; check the filter and project root")
+	} else {
+		a.note("OK", fmt.Sprintf("%d matching files", len(a.Tests)))
+	}
+	checkTool := func(name string) {
+		if _, e := exec.LookPath(name); e != nil {
+			issues = append(issues, e)
+		} else {
+			a.note("OK", name+" available")
+		}
+	}
+	if local {
+		checkTool(c.settings("local").Command[0])
+	}
+	if a.env != "" {
+		if _, e := a.variable("ROBLOX_API_KEY"); e != nil {
+			return 3, errors.Join(append(issues, e)...)
+		}
+	}
+	code := 3
+	if remote {
+		err := a.target(&c)
+		if err == nil {
+			err = c.validateRemote()
+		}
+		if err != nil {
+			issues = append(issues, err)
+			code = 2
+		} else {
+			a.note("OK", "Remote configuration present")
+		}
+		if len(c.Build.Command) > 0 {
+			checkTool(c.Build.Command[0])
+		}
+		if e := a.credentials(); e != nil {
+			if a.key == "" && a.env == "" {
+				a.note("WARN", e.Error())
+			} else {
+				issues = append(issues, e)
+			}
+		} else {
+			a.note("OK", "Key present, permissions unchecked")
+		}
+	}
+	if len(issues) > 0 {
+		return code, errors.Join(issues...)
+	}
+	return 0, nil
+}
+func (a *app) credentials() error {
+	var err error
+	a.key, err = a.variable("ROBLOX_API_KEY")
+	if err != nil {
+		return err
 	}
 	if a.key == "" {
 		return errors.New("missing ROBLOX_API_KEY; run rehearse auth")
