@@ -15,11 +15,11 @@ import (
 	"time"
 )
 
-type capped struct{ bytes.Buffer }
+type capped struct{ buf bytes.Buffer }
 
 func (b *capped) Write(p []byte) (int, error) {
 	n := len(p)
-	b.Buffer.Write(p[:min(n, 65536-b.Len())])
+	b.buf.Write(p[:min(n, 65536-b.buf.Len())])
 	return n, nil
 }
 func command(ctx context.Context, args []string, placeholder, value string) (string, error) {
@@ -47,7 +47,7 @@ func command(ctx context.Context, args []string, placeholder, value string) (str
 	if ctx.Err() != nil {
 		e = ctx.Err()
 	}
-	return strings.TrimSpace(output.String()), e
+	return strings.TrimSpace(output.buf.String()), e
 }
 func (a *app) seconds(s suite) int {
 	if a.timeout != 0 {
@@ -88,7 +88,7 @@ func (a *app) execute(ctx context.Context, c config) (code int, err error) {
 	r := cloud{place: c.Roblox.Place, universe: c.Roblox.Universe, runID: rand.Text(), interval: time.Second, client: &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}
 	defer func() {
 		if r.server != "" {
-			clean, cancel := deadline(context.Background(), a.seconds(suite{}))
+			clean, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 			defer cancel()
 			e := r.stop(clean)
 			ok := e == nil

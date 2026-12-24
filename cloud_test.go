@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 )
 
@@ -64,7 +65,7 @@ func TestSaveAndExecute(t *testing.T) {
 	}
 }
 func TestRejectUnverifiedSave(t *testing.T) {
-	for _, response := range []string{`{"assetId":22,"revisionId":7,"isPublished":true}`, `{"assetId":22,"revisionId":7}`, `{"assetId":99,"revisionId":7,"isPublished":false}`, `{"assetId":22,"revisionId":0,"isPublished":false}`} {
+	for _, response := range []string{`{"assetId":22,"revisionId":"99999999999999999999999","isPublished":false}`, `{"assetId":22,"revisionId":7,"isPublished":true}`, `{"assetId":22,"revisionId":7}`, `{"assetId":99,"revisionId":7,"isPublished":false}`, `{"assetId":22,"revisionId":0,"isPublished":false}`} {
 		r := fake(t, step{"PATCH", patch, `{"done":true,"response":` + response + `}`, 200})
 		if r.save(t.Context(), nil) == nil {
 			t.Fatal(response)
@@ -106,4 +107,51 @@ func TestPendingServerCanBeStopped(t *testing.T) {
 	if e := r.stop(t.Context()); e != nil {
 		t.Fatal(e)
 	}
+}
+
+func TestInterruptedCreateRetainsJob(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	r := fake(t, step{"POST", startRoute, `{"status":"STARTING","path":"game-servers/job"}`, 200}, step{"DELETE", job, "", 204})
+	original := r.client.Transport
+	r.client.Transport = transport(func(req *http.Request) (*http.Response, error) {
+		if req.Method == "POST" {
+			cancel()
+			if req.Context().Err() != nil {
+				t.Fatal("lost create response on interrupt")
+			}
+		}
+		return original.RoundTrip(req)
+	})
+	if r.start(ctx) != context.Canceled || r.server != job {
+		t.Fatal("missing pending job")
+	}
+	if err := r.stop(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestLostServerResponseWarns(t *testing.T) {
+	r := fake(t, step{"POST", startRoute, "{}", 200})
+	if err := r.start(t.Context()); err == nil || !strings.Contains(err.Error(), "idle shutdown") {
+		t.Fatal(err)
+	}
+}
+
+func TestSlowServerCreationUsesConfiguredDeadline(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		ctx, cancel := context.WithTimeout(t.Context(), 90*time.Second)
+		defer cancel()
+		r := fake(t, step{"POST", startRoute, `{"status":"READY","serverType":"TEAM_TEST","placeVersion":7,"path":"game-servers/job"}`, 200})
+		original := r.client.Transport
+		r.client.Transport = transport(func(req *http.Request) (*http.Response, error) {
+			if err := wait(req.Context(), 45*time.Second); err != nil {
+				return nil, err
+			}
+			return original.RoundTrip(req)
+		})
+		if err := r.start(ctx); err != nil {
+			t.Fatal(err)
+		}
+	})
 }

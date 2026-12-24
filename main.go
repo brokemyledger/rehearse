@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"os/signal"
+	"path/filepath"
 	"strings"
 	"syscall"
 	"time"
@@ -67,6 +68,7 @@ func (a *app) note(tag, msg string) {
 }
 func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	go func() { <-ctx.Done(); stop() }()
 	code := cli(ctx, os.Args[1:])
 	stop()
 	os.Exit(code)
@@ -165,6 +167,14 @@ func (a *app) run(ctx context.Context, mode string) (int, error) {
 	case "auth", "list", "doctor", "all", "local", "engine", "server":
 	default:
 		return 2, fmt.Errorf("unknown command %q; see --help", mode)
+	}
+	// Resolve command-line paths before project discovery changes directories.
+	if a.env != "" {
+		path, err := filepath.Abs(a.env)
+		if err != nil {
+			return 2, err
+		}
+		a.env = path
 	}
 	c, e := load(a.config)
 	if e != nil {

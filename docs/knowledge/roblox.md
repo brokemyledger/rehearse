@@ -1,6 +1,8 @@
 # Roblox behavior and troubleshooting
 
-The following runtime observations come from prototype experiments. Recheck them on a dedicated test universe before release.
+The Go CLI was tested on a private mock place on 2026-12-24. Two concurrent builds kept distinct markers in both environments. A failed assertion contract and an interrupted wait both resulted in acknowledged server shutdown. Recheck these observations when the Roblox APIs change.
+
+- Use TestService registration in Team Test. One-shot execution rejects registration with TestService.Enabled false. The [example](../../examples/testservice/tests/server/Example.luau) passed on a running server.
 
 - Engine executions could require modules and use persistent storage. Startup scripts and physics were inactive. Initialize required services in the entry file.
 - Team Test ran normal scripts and physics. Submitted tasks had restricted module and storage access. Put privileged game logic in uploaded test scripts and observe readiness from the submitted check. Server readiness does not guarantee application readiness.
