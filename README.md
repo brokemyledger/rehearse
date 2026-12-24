@@ -10,7 +10,7 @@ Add the pin to your game’s `rokit.toml` under the existing tools section.
 
 ```toml
 [tools]
-rehearse = "brokemyledger/rehearse@0.1.0"
+rehearse = "brokemyledger/rehearse@0.2.0"
 lune = "lune-org/lune@0.11.2"
 ```
 

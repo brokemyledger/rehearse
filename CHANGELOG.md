@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.2.0
+
 - Fetch engine and server logs on failure or with `--verbose`. Preserve Luau source lines and leading directives.
 - Supply test IDs separately through `ROBLOX_UNIVERSE_ID` and `ROBLOX_PLACE_ID`. Conflicting targets stop before upload.
 - Reject unknown TOML keys. Remove unsupported prototype sections before upgrading.
