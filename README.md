@@ -4,7 +4,17 @@
 
 Run Luau tests on Linux, in the Roblox engine, or on a running Team Test server. No Studio session required.
 
-**Development preview.** Build from source while the first release is being tested. Remote behavior in the Go port has offline coverage only. Use a disposable private experience.
+## Install with Rokit
+
+Add the pin to your game’s `rokit.toml` under the existing tools section.
+
+```toml
+[tools]
+rehearse = "brokemyledger/rehearse@0.1.0"
+lune = "lune-org/lune@0.11.2"
+```
+
+Run `rokit install` and `rehearse --version`. Linux x86-64 and ARM64 are supported. Lune is needed only for the default local runner. Team Test uses a beta Roblox API. Use a disposable private experience.
 
 ## Try it locally
 
