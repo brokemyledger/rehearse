@@ -83,3 +83,21 @@ func TestCommandOutputBound(t *testing.T) {
 		t.Fatalf("got %d bytes: %v", len(output), err)
 	}
 }
+
+func TestExplicitEnvPathFromSubdirectory(t *testing.T) {
+	t.Chdir(t.TempDir())
+	if e := initialize(11, 22); e != nil {
+		t.Fatal(e)
+	}
+	put(t, ".env", "ROBLOX_API_KEY=parent")
+	t.Chdir("tests")
+	put(t, ".env", "ROBLOX_API_KEY=caller")
+	var a app
+	a.env = ".env"
+	if _, err := a.run(t.Context(), "list"); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.credentials(); err != nil || a.key != "caller" {
+		t.Fatal("wrong credential source")
+	}
+}

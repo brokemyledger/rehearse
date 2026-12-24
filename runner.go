@@ -88,7 +88,7 @@ func (a *app) execute(ctx context.Context, c config) (code int, err error) {
 	r := cloud{place: c.Roblox.Place, universe: c.Roblox.Universe, runID: rand.Text(), interval: time.Second, client: &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}
 	defer func() {
 		if r.server != "" {
-			clean, cancel := deadline(context.Background(), a.seconds(suite{}))
+			clean, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 			defer cancel()
 			e := r.stop(clean)
 			ok := e == nil

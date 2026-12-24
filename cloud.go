@@ -60,7 +60,20 @@ func (r *cloud) request(ctx context.Context, method, route string, data any) (re
 	}
 	started := time.Now()
 	for n := 0; ; n++ {
-		req, e := http.NewRequestWithContext(ctx, method, "https://apis.roblox.com/"+route, bytes.NewReader(body))
+		if err := ctx.Err(); err != nil {
+			return empty, err
+		}
+		// Once a create is sent, allow a short grace period to recover the job
+		// ID even if SIGINT arrives. Retries and readiness still use the caller.
+		attempt := ctx
+		if method == "POST" && strings.HasSuffix(route, "/game-servers") {
+			detached, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
+			defer cancel()
+			stop := context.AfterFunc(ctx, func() { time.AfterFunc(5*time.Second, cancel) })
+			defer stop()
+			attempt = detached
+		}
+		req, e := http.NewRequestWithContext(attempt, method, "https://apis.roblox.com/"+route, bytes.NewReader(body))
 		if e != nil {
 			return empty, e
 		}
@@ -165,16 +178,22 @@ func (r *cloud) save(ctx context.Context, data []byte) error {
 	return nil
 }
 func (r *cloud) start(ctx context.Context) error {
+	if e := ctx.Err(); e != nil {
+		return e
+	}
 	res, e := r.request(ctx, "POST", "game-runtime/v1/"+r.pinned()+"/game-servers", map[string]string{"serverType": "TEAM_TEST"})
 	if e != nil {
-		return e
+		return fmt.Errorf("could not confirm Team Test creation; a server may remain until idle shutdown: %w", e)
 	}
 	job, e := id(res.Path, "game-servers")
 	if e != nil {
-		return e
+		return fmt.Errorf("could not confirm Team Test creation; a server may remain until idle shutdown: %w", e)
 	}
 	// Record the job before polling so the caller can stop a pending server.
 	r.server = "game-runtime/v1/" + r.base() + "/game-servers/" + job
+	if e := ctx.Err(); e != nil {
+		return e
+	}
 	for res.Status == "PENDING" || res.Status == "STARTING" {
 		if e = wait(ctx, 2*r.interval); e != nil {
 			return e

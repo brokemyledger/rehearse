@@ -107,3 +107,32 @@ func TestPendingServerCanBeStopped(t *testing.T) {
 		t.Fatal(e)
 	}
 }
+
+func TestInterruptedCreateRetainsJob(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	r := fake(t, step{"POST", startRoute, `{"status":"STARTING","path":"game-servers/job"}`, 200}, step{"DELETE", job, "", 204})
+	original := r.client.Transport
+	r.client.Transport = transport(func(req *http.Request) (*http.Response, error) {
+		if req.Method == "POST" {
+			cancel()
+			if req.Context().Err() != nil {
+				t.Fatal("lost create response on interrupt")
+			}
+		}
+		return original.RoundTrip(req)
+	})
+	if r.start(ctx) != context.Canceled || r.server != job {
+		t.Fatal("missing pending job")
+	}
+	if err := r.stop(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestLostServerResponseWarns(t *testing.T) {
+	r := fake(t, step{"POST", startRoute, "{}", 200})
+	if err := r.start(t.Context()); err == nil || !strings.Contains(err.Error(), "idle shutdown") {
+		t.Fatal(err)
+	}
+}
