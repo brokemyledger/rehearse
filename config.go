@@ -1,0 +1,180 @@
+package main
+
+import (
+	"errors"
+	"fmt"
+	"github.com/bmatcuk/doublestar/v4"
+	"github.com/pelletier/go-toml/v2"
+	"io/fs"
+	"net/url"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+)
+
+type suite struct {
+	Include, Exclude, Command []string
+	Timeout                   int
+}
+type config struct {
+	Roblox struct{ Universe, Place int64 }
+	Build  struct {
+		Command []string
+		Place   string
+	}
+	Local, Engine, Server suite
+}
+type entry struct {
+	Environment string `json:"environment"`
+	File        string `json:"file"`
+}
+
+func exists(p string) bool { _, err := os.Stat(p); return err == nil }
+func load(path string) (config, error) {
+	var c config
+	if path == "" {
+		d, _ := os.Getwd()
+		for {
+			path = filepath.Join(d, "rehearse.toml")
+			if exists(path) || exists(filepath.Join(d, ".git")) || exists(filepath.Join(d, "tests")) {
+				break
+			}
+			if filepath.Dir(d) == d {
+				return c, errors.New("no project found; run rehearse init")
+			}
+			d = filepath.Dir(d)
+		}
+		if !exists(path) {
+			return c, os.Chdir(d)
+		}
+	}
+	b, e := os.ReadFile(path)
+	if e != nil {
+		return c, e
+	}
+	if e = toml.Unmarshal(b, &c); e != nil {
+		return c, e
+	}
+	return c, os.Chdir(filepath.Dir(path))
+}
+func (c config) settings(name string) suite {
+	switch name {
+	case "engine":
+		return c.Engine
+	case "server":
+		return c.Server
+	}
+	s := c.Local
+	if len(s.Command) == 0 {
+		s.Command = []string{"lune", "run", "{file}"}
+	}
+	return s
+}
+func (c config) discover(mode, filter string) ([]entry, error) {
+	files := []entry{}
+	for _, name := range []string{"local", "engine", "server"} {
+		if mode != "all" && mode != name {
+			continue
+		}
+		s := c.settings(name)
+		if s.Timeout < 0 || s.Timeout > 86400 {
+			return nil, fmt.Errorf("invalid %s timeout", name)
+		}
+		if name != "local" && len(s.Command) > 0 {
+			return nil, errors.New("only local supports a runner command")
+		}
+		if s.Include == nil {
+			s.Include = []string{"tests/" + name + "/*.luau"}
+			if name == "local" {
+				s.Include = append(s.Include, "tests/lune/*.luau")
+			}
+			if name == "engine" {
+				s.Include = append(s.Include, "tests/cloud/*.luau")
+			}
+		}
+		var matches []string
+		for _, pattern := range append(slices.Clone(s.Include), s.Exclude...) {
+			if !fs.ValidPath(pattern) || !doublestar.ValidatePattern(pattern) {
+				return nil, fmt.Errorf("invalid project glob %q", pattern)
+			}
+		}
+		for _, pattern := range s.Include {
+			paths, e := doublestar.Glob(os.DirFS("."), pattern, doublestar.WithFilesOnly(), doublestar.WithNoFollow(), doublestar.WithFailOnIOErrors())
+			if e != nil {
+				return nil, e
+			}
+		next:
+			for _, p := range paths {
+				if !strings.Contains(strings.ToLower(p), strings.ToLower(filter)) {
+					continue
+				}
+				for _, x := range s.Exclude {
+					if doublestar.MatchUnvalidated(x, p) {
+						continue next
+					}
+				}
+				matches = append(matches, p)
+			}
+		}
+		slices.Sort(matches)
+		for _, p := range slices.Compact(matches) {
+			files = append(files, entry{name, p})
+		}
+	}
+	return files, nil
+}
+func (c config) link() (string, error) {
+	if c.Roblox.Universe <= 0 {
+		return "", errors.New("set [roblox] universe to a private testing universe ID")
+	}
+	q := url.Values{"prefill": {"1"}}
+	for _, pattern := range []string{"universe-places:%d:write", "universe.place.luau-execution-session:%d:read,write"} {
+		q.Add("scope", fmt.Sprintf(pattern, c.Roblox.Universe))
+	}
+	return "https://create.roblox.com/dashboard/credentials?" + q.Encode(), nil
+}
+func (c config) validateRemote() error {
+	if _, e := c.link(); e != nil {
+		return e
+	}
+	if c.Roblox.Place <= 0 {
+		return errors.New("set [roblox] place to a private testing place ID")
+	}
+	if (len(c.Build.Command) > 0) == (c.Build.Place != "") {
+		return errors.New("choose exactly one of build.command or build.place")
+	}
+	if c.Build.Place != "" {
+		if !exists(c.Build.Place) {
+			return errors.New("missing prebuilt place")
+		}
+	} else if !strings.Contains(strings.Join(c.Build.Command, " "), "{output}") {
+		return errors.New("build.command needs {output}")
+	}
+	return nil
+}
+func initialize(universe, place int64) error {
+	if universe < 0 || place < 0 {
+		return errors.New("invalid target")
+	}
+	build := "# command = [\"rojo\", \"build\", \"test.project.json\", \"-o\", \"{output}\"]"
+	if exists("test.rogen.json") {
+		build = `command = ["rogen", "build", "test", "-o", "{output}"]`
+	} else if exists("test.project.json") {
+		build = strings.TrimPrefix(build, "# ")
+	}
+	f, e := os.OpenFile("rehearse.toml", os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0644)
+	if e != nil {
+		return e
+	}
+	_, e = fmt.Fprintf(f, "# Private test experience only. Zero disables remote execution.\n[roblox]\nuniverse = %d\nplace = %d\n\n[build]\n%s\n", universe, place, build)
+	if err := errors.Join(e, f.Close()); err != nil {
+		return err
+	}
+	for _, n := range []string{"local", "engine", "server"} {
+		if e = os.MkdirAll("tests/"+n, 0755); e != nil {
+			return e
+		}
+	}
+	return nil
+}

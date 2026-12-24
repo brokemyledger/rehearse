@@ -1,0 +1,109 @@
+package main
+
+import (
+	"context"
+	"io"
+	"net/http"
+	"strings"
+	"testing"
+	"time"
+)
+
+type transport func(*http.Request) (*http.Response, error)
+
+func (f transport) RoundTrip(req *http.Request) (*http.Response, error) { return f(req) }
+
+type step struct {
+	method, path, body string
+	status             int
+}
+
+func fake(t *testing.T, steps ...step) *cloud {
+	t.Helper()
+	t.Cleanup(func() {
+		if len(steps) > 0 {
+			t.Errorf("missed %d API calls", len(steps))
+		}
+	})
+	return &cloud{key: "placeholder", universe: 11, place: 22, revision: 7, client: &http.Client{Transport: transport(func(req *http.Request) (*http.Response, error) {
+		if len(steps) == 0 {
+			t.Fatalf("unexpected request %s", req.URL)
+		}
+		s := steps[0]
+		steps = steps[1:]
+		if req.Method != s.method || req.URL.Path != "/"+s.path || req.Header.Get("x-api-key") != "placeholder" {
+			t.Fatalf("unexpected %s %s", req.Method, req.URL.Path)
+		}
+		b, _ := io.ReadAll(req.Body)
+		if s.method == "PATCH" && !strings.Contains(string(b), `"published":false`) {
+			t.Fatal("missing save-only flag")
+		}
+		if s.method == "POST" && !strings.Contains(string(b), "TEAM_TEST") && !strings.Contains(string(b), "game.PlaceVersion==7") {
+			t.Fatal("missing version guard")
+		}
+		return &http.Response{StatusCode: s.status, Body: io.NopCloser(strings.NewReader(s.body))}, nil
+	})}}
+}
+
+const base = "universes/11/places/22"
+const pinned = base + "/versions/7"
+const engine = "cloud/v2/" + pinned + "/luau-execution-session-tasks"
+const task = pinned + "/luau-execution-sessions/x/tasks/y"
+const startRoute = "game-runtime/v1/" + pinned + "/game-servers"
+const job = "game-runtime/v1/" + base + "/game-servers/job"
+const patch = "assets/v1/assets/22"
+
+func TestSaveAndExecute(t *testing.T) {
+	r := fake(t, step{"PATCH", patch, "", 429}, step{"PATCH", patch, `{"path":"operations/q"}`, 200}, step{"GET", "assets/v1/operations/q", `{"done":true,"response":{"assetId":"22","revisionId":"7","isPublished":false}}`, 200}, step{"POST", engine, `{"path":"` + task + `","state":"QUEUED"}`, 200}, step{"GET", "cloud/v2/" + task, `{"state":"COMPLETE","output":{"results":[true]}}`, 200})
+	r.revision = 0
+	if e := r.save(t.Context(), []byte("test")); e != nil {
+		t.Fatal(e)
+	}
+	if e := r.test(t.Context(), "return true", 90); e != nil {
+		t.Fatal(e)
+	}
+}
+func TestRejectUnverifiedSave(t *testing.T) {
+	for _, response := range []string{`{"assetId":22,"revisionId":7,"isPublished":true}`, `{"assetId":22,"revisionId":7}`, `{"assetId":99,"revisionId":7,"isPublished":false}`, `{"assetId":22,"revisionId":0,"isPublished":false}`} {
+		r := fake(t, step{"PATCH", patch, `{"done":true,"response":` + response + `}`, 200})
+		if r.save(t.Context(), nil) == nil {
+			t.Fatal(response)
+		}
+	}
+}
+func TestRejectFalseSuccess(t *testing.T) {
+	for _, value := range []string{"", "1", "false", `"true"`, "null", "{}"} {
+		r := fake(t, step{"POST", engine, `{"path":"` + task + `","state":"COMPLETE","output":{"results":[` + value + `]}}`, 200})
+		if r.test(t.Context(), "", 90) == nil {
+			t.Fatal(value)
+		}
+	}
+	r := fake(t, step{"POST", engine, `{"path":"` + strings.Replace(task, "/7/", "/8/", 1) + `","state":"COMPLETE","output":{"results":[true]}}`, 200})
+	if r.test(t.Context(), "", 90) == nil {
+		t.Fatal("wrong revision")
+	}
+}
+func TestServerRegistration(t *testing.T) {
+	r := fake(t, step{"POST", startRoute, `{"status":"PENDING","path":"game-servers/job"}`, 200}, step{"GET", job, "", 404}, step{"GET", job, `{"serverType":"TEAM_TEST","placeVersion":7,"status":"READY"}`, 200}, step{"POST", job + "/tasks", `{"path":"tasks/t","state":"COMPLETE","output":{"results":["true"]}}`, 200}, step{"DELETE", job, "", 204})
+	if e := r.start(t.Context()); e != nil {
+		t.Fatal(e)
+	}
+	if e := r.test(t.Context(), "", 90); e != nil {
+		t.Fatal(e)
+	}
+	if e := r.stop(t.Context()); e != nil {
+		t.Fatal(e)
+	}
+}
+func TestPendingServerCanBeStopped(t *testing.T) {
+	r := fake(t, step{"POST", startRoute, `{"status":"STARTING","path":"game-servers/job"}`, 200}, step{"DELETE", job, "", 204})
+	r.interval = time.Minute
+	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Millisecond)
+	defer cancel()
+	if r.start(ctx) == nil {
+		t.Fatal("expected timeout")
+	}
+	if e := r.stop(t.Context()); e != nil {
+		t.Fatal(e)
+	}
+}
