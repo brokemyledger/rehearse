@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 252" width="1000" height="252" role="img" aria-labelledby="title">
+  <title id="title">Rehearse • Roblox testing from the terminal</title>
+  <defs>
+    <linearGradient id="wall" x2=".9" y2="1">
+      <stop stop-color="#21132a"/><stop offset=".6" stop-color="#401c3a"/><stop offset="1" stop-color="#72384f"/>
+    </linearGradient>
+    <linearGradient id="beam" x1="0" y1="0" x2="0" y2="1">
+      <stop stop-color="#fff4bb"/><stop offset="1" stop-color="#ff9c30" stop-opacity=".48"/>
+    </linearGradient>
+    <radialGradient id="halo"><stop stop-color="#ffaf42" stop-opacity=".64"/><stop offset="1" stop-color="#ffaf42" stop-opacity="0"/></radialGradient>
+    <clipPath id="stage"><rect width="1000" height="252" rx="20"/></clipPath>
+    <pattern id="curtain" width="44" height="252" patternUnits="userSpaceOnUse"><path fill="#170d21" opacity=".16" d="M0 0h24l-8 252H0Z"/></pattern>
+  </defs>
+  <g clip-path="url(#stage)">
+    <rect width="1000" height="252" fill="url(#wall)"/>
+    <rect x="525" width="475" height="252" fill="url(#curtain)"/>
+    <path fill="#1e1026" d="M0 202H1000V252H0z"/>
+    <ellipse cx="756" cy="207" rx="345" ry="86" fill="url(#halo)"/>
+    <path fill="url(#beam)" d="M855 0H947L894 204H606Z"/>
+    <ellipse cx="750" cy="204" rx="144" ry="24" fill="#fff0ab"/>
+    <g fill="#fff6de" opacity=".8">
+      <circle cx="816" cy="62" r="2"/><circle cx="884" cy="94" r="1.6"/><circle cx="812" cy="151" r="2.5"/><circle cx="771" cy="120" r="1.4"/><circle cx="704" cy="159" r="2"/><circle cx="870" cy="179" r="1.6"/>
+    </g>
+    <g font-family="Verdana,DejaVu Sans,sans-serif">
+      <text x="57" y="61" font-size="16" letter-spacing="4" font-weight="bold" fill="#ffbf64">ROBLOX TESTING CLI</text>
+      <text x="50" y="151" font-size="92" font-weight="bold" letter-spacing="-5" fill="#fff6ed">Rehearse</text>
+    </g>
+    <text x="57" y="233" font-family="DejaVu Sans Mono,monospace" font-size="19" fill="#f9e1ee"><tspan fill="#ffbf64">$ </tspan>rehearse local<tspan fill="#ffbf64"> ▌</tspan></text>
+  </g>
+</svg>

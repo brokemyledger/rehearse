@@ -1,10 +1,47 @@
-# CLI guide
+<p><img src="../icon.svg" width="42" alt="Spotlight"></p>
 
-Use [the quickstart](../README.md) for installation. Commands accept flags before or after the command. Use `rehearse help server` or `rehearse server --help` for command guidance and `--help` for the complete flag list and `--version` to identify the executable.
+# Rehearse CLI guide
+
+[Quickstart](../README.md#quickstart) · **CLI guide** · [Roblox setup](remote.md) · [CI and JSON](ci.md) · [Troubleshooting](knowledge/roblox.md)
+
+Run `rehearse` from a project or any subdirectory. Start with `rehearse list` to see what it will run without building or contacting Roblox.
+
+## Commands
+
+| Goal | Command | Behavior |
+| --- | --- | --- |
+| Run everything | `rehearse` or `rehearse all` | Local, then engine, then server. Skips empty environments. |
+| Test logic offline | `rehearse local` | Runs each file with Lune or your configured runner. |
+| Check modules in Roblox | `rehearse engine` | Starts a fresh execution for each file. |
+| Check game startup | `rehearse server` | Shares one running Team Test server across files. |
+| Create a template | `rehearse init` | Creates test folders and a config in the current directory. Refuses to overwrite an existing config. |
+| Set up a key | `rehearse auth` | Prints a Creator Dashboard link for the test universe. |
+| Preview discovery | `rehearse list` | Reports paths and environments. |
+| Check setup | `rehearse doctor` | Checks tools, settings and credential presence offline. It cannot verify permissions. |
+
+Remote runs save an unpublished revision. Read the [private test setup](remote.md) before running them.
+
+## Select files
+
+```sh
+rehearse list --filter inventory
+rehearse local --filter Coins --filter Shop
+rehearse engine --timeout 120
+```
+
+Filters match any supplied substring anywhere in a path, ignoring case. Flags can precede or follow the command. Empty selections yield an empty list, a doctor warning, or exit code 2 for a run.
+
+| Environment | Default patterns |
+| --- | --- |
+| Local | `tests/local/*.luau`, `tests/lune/*.luau` |
+| Engine | `tests/engine/*.luau`, `tests/cloud/*.luau` |
+| Server | `tests/server/*.luau` |
+
+Each environment sorts and deduplicates its paths. Keep helpers in subdirectories to exclude them from the default patterns.
 
 ## Project settings
 
-Run from the project root or a subdirectory. Discovery walks up to the first directory with rehearse.toml, tests, or .git. Use `--config path/to/test.toml` to select an explicit root. File patterns and commands resolve from that root. Explicit --env-file paths resolve from the directory where you invoked Rehearse.
+Rehearse walks up to the first directory containing `rehearse.toml`, `tests`, or `.git`. With `--config path/to/test.toml`, the config's directory becomes the project root. Build commands and test patterns use that root. An explicit `--env-file` path starts from the directory where you ran the command.
 
 ```toml
 [local]
@@ -20,41 +57,26 @@ include = ["tests/integration/*.luau"]
 timeout = 120
 ```
 
-Each include list replaces its environment's defaults. Use an empty list to disable an environment. Matches are deduplicated and sorted per environment. Only local accepts a custom runner. Commands are argument arrays executed directly. Use one entry file per framework suite to keep the number of Roblox requests low.
+Each `include` replaces the defaults for that environment. Use `[]` to disable one. Only local accepts a custom runner. Commands run directly as argument arrays. A nonzero exit fails the file.
 
-Unknown TOML settings fail validation. Remove old prototype sections such as `[auth]` before upgrading.
+**Upgrading from 0.1?** Unknown TOML settings now fail validation. Remove obsolete sections such as `[auth]`. Repeated filters now select the union of matches.
 
 ## Private test targets
 
-Keep `rehearse.toml` with your source and build settings. Set positive integer `universe` and `place` under `[roblox]` or supply them privately with `ROBLOX_UNIVERSE_ID` and `ROBLOX_PLACE_ID`. Environment values fill missing or zero IDs. Conflicts with nonzero settings stop execution before upload.
+Keep the [build command](remote.md#choose-a-build) in Git. Set positive integer `universe` and `place` under `[roblox]` or supply `ROBLOX_UNIVERSE_ID` and `ROBLOX_PLACE_ID` privately. Conflicting nonzero settings stop the run before upload. See [credentials and test IDs](remote.md#credentials-and-test-ids).
 
-Prefer a secret manager. For a local-only dotenv file, keep it outside the build and out of Git. Replace the placeholders below.
+## Run options
 
-```dotenv
-ROBLOX_UNIVERSE_ID=your-test-universe
-ROBLOX_PLACE_ID=your-test-place
-ROBLOX_API_KEY=your-test-key
-```
+| Flag | Effect |
+| --- | --- |
+| `--keep-going` | Continue after test failures. Infrastructure failures still stop the run. |
+| `--timeout 120` | Override the per-operation deadline in seconds. Default 90, range 1–86400. |
+| `--verbose` | Include successful test output. Failure output is shown by default. |
+| `--no-color` | Disable terminal colors. Also accepts the NO_COLOR environment variable. |
+| `--json` | Emit a [machine-readable report](ci.md#read-the-report). |
+| `--help`, `-h` | Show usage. Try `rehearse help server` for a specific command. |
+| `--version` | Print the installed version. |
 
-Run `rehearse doctor --env-file ../private.env` and `rehearse server --env-file ../private.env`. An explicit file replaces the process environment for these three variables. Its directory does not change the project root. Local runs and discovery do not need these values.
+## Maintaining Rehearse
 
-Under `[build]`, provide a command writing to `{output}` or set `place = "build/test.rbxl"` for an existing binary place. Review the build to exclude production startup, real player records and external side effects.
-
-## Commands
-
-- `init` creates a config and directories in the current directory. Optional `--universe` and `--place` populate the target. Unfilled zero placeholders cause remote runs to fail. Use `rehearse local` to select offline tests. Existing test.rogen.json or test.project.json selects a build command.
-- `auth` prints a setup link. It never receives a key from Roblox. Review the [key permissions](../SECURITY.md).
-- `list` discovers files offline. `doctor` checks detected tools, settings and credential presence without testing permissions or executing commands. No matches produce a warning. An unreadable explicit dotenv file fails with exit 3. A missing ambient key produces a warning.
-- `local`, `engine`, `server` select one environment. `all` is the default. Missing environments are ignored when others match. An empty run fails.
-- `--filter Codes` selects paths by case-insensitive substring. Repeat the flag to match any supplied substring. `--keep-going` continues after test failures. A failed infrastructure operation stops the run. Server files share state, so use this flag with independent checks.
-- `--timeout 120` overrides per-operation deadlines in seconds. Default 90. A client timeout cannot guarantee remote cancellation. An in-flight server creation gets up to five extra seconds to recover the job ID. Shutdown gets a separate two-minute deadline. A second interrupt can force exit before cleanup finishes.
-- `--verbose` includes output from successful tests. Failed tests include output by default. Remote task logs are best effort after completion, with up to five pages within five seconds and a 64 KiB output cap. Log retrieval cannot turn a failure into a pass. Human diagnostics go to stderr. `--no-color` and NO_COLOR disable color.
-- `--json` emits one report for execution and inspection commands. Test output appears in the optional log field. Schema 1 includes status, tests, messages, durationMs and summary. Counts refer to entry files. List entries are pending. Remote runs may also include revision and serverStopped. Missing serverStopped means no shutdown was recorded.
-
-Exit codes are 0 for success, 1 for test failure, 2 for selection or configuration errors, 3 for missing prerequisites, keys or build failures, 4 for remote infrastructure errors and 130 for interruption. On interrupt, also check serverStopped. False means shutdown failed. If creation lost its response, the server may remain until Roblox stops it for inactivity.
-
-## Further reading
-
-- [Execution decisions](decisions/execution.md)
-- [Roblox behavior and troubleshooting](knowledge/roblox.md)
-- [Verification and releases](maintenance/releases.md)
+[Contributing](../CONTRIBUTING.md) · [Execution decisions](decisions/execution.md) · [Releases](maintenance/releases.md) · [Security](../SECURITY.md)
