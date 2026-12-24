@@ -64,7 +64,7 @@ func TestSaveAndExecute(t *testing.T) {
 	}
 }
 func TestRejectUnverifiedSave(t *testing.T) {
-	for _, response := range []string{`{"assetId":22,"revisionId":7,"isPublished":true}`, `{"assetId":22,"revisionId":7}`, `{"assetId":99,"revisionId":7,"isPublished":false}`, `{"assetId":22,"revisionId":0,"isPublished":false}`} {
+	for _, response := range []string{`{"assetId":22,"revisionId":"99999999999999999999999","isPublished":false}`, `{"assetId":22,"revisionId":7,"isPublished":true}`, `{"assetId":22,"revisionId":7}`, `{"assetId":99,"revisionId":7,"isPublished":false}`, `{"assetId":22,"revisionId":0,"isPublished":false}`} {
 		r := fake(t, step{"PATCH", patch, `{"done":true,"response":` + response + `}`, 200})
 		if r.save(t.Context(), nil) == nil {
 			t.Fatal(response)

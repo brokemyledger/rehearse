@@ -156,9 +156,9 @@ func (r *cloud) save(ctx context.Context, data []byte) error {
 		}
 	}
 	v := op.Response
-	place, _ := v.AssetID.Int64()
-	revision, _ := v.RevisionID.Int64()
-	if len(op.Error) > 0 && string(op.Error) != "null" || place != r.place || revision <= 0 || v.IsPublished == nil || *v.IsPublished {
+	place, placeErr := v.AssetID.Int64()
+	revision, revisionErr := v.RevisionID.Int64()
+	if len(op.Error) > 0 && string(op.Error) != "null" || placeErr != nil || revisionErr != nil || place != r.place || revision <= 0 || v.IsPublished == nil || *v.IsPublished {
 		return errors.New("Roblox did not confirm an unpublished revision for this place")
 	}
 	r.revision = revision
@@ -184,8 +184,8 @@ func (r *cloud) start(ctx context.Context) error {
 			return e
 		}
 	}
-	v, _ := res.PlaceVersion.Int64()
-	if res.Status != "READY" || res.ServerType != "TEAM_TEST" || v != r.revision {
+	v, parseErr := res.PlaceVersion.Int64()
+	if parseErr != nil || res.Status != "READY" || res.ServerType != "TEAM_TEST" || v != r.revision {
 		return errors.New("unexpected Team Test server status, type or revision")
 	}
 	return nil
