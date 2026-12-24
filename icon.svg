@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <linearGradient id="bg" x1="0.5" y1="0" x2="0.5" y2="1">
+      <stop offset="0%" stop-color="#542848"/>
+      <stop offset="52%" stop-color="#351731"/>
+      <stop offset="100%" stop-color="#1d1024"/>
+    </linearGradient>
+
+    <linearGradient id="hi-top" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#bfdbfe" stop-opacity="0.32"/>
+      <stop offset="10%" stop-color="#bfdbfe" stop-opacity="0.10"/>
+      <stop offset="28%" stop-color="#bfdbfe" stop-opacity="0"/>
+      <stop offset="100%" stop-color="#000000" stop-opacity="0"/>
+    </linearGradient>
+
+    <linearGradient id="hi-sides" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#bfdbfe" stop-opacity="0.20"/>
+      <stop offset="9%" stop-color="#bfdbfe" stop-opacity="0.06"/>
+      <stop offset="22%" stop-color="#bfdbfe" stop-opacity="0"/>
+      <stop offset="78%" stop-color="#bfdbfe" stop-opacity="0"/>
+      <stop offset="91%" stop-color="#bfdbfe" stop-opacity="0.06"/>
+      <stop offset="100%" stop-color="#bfdbfe" stop-opacity="0.20"/>
+    </linearGradient>
+
+    <linearGradient id="side-mask-grad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="1"/>
+      <stop offset="55%" stop-color="#ffffff" stop-opacity="0.70"/>
+      <stop offset="88%" stop-color="#ffffff" stop-opacity="0.14"/>
+      <stop offset="100%" stop-color="#ffffff" stop-opacity="0"/>
+    </linearGradient>
+    <mask id="side-mask">
+      <rect width="512" height="512" fill="url(#side-mask-grad)"/>
+    </mask>
+
+    <radialGradient id="top-bloom" cx="50%" cy="6%" r="65%">
+      <stop offset="0%" stop-color="#bfdbfe" stop-opacity="0.14"/>
+      <stop offset="100%" stop-color="#bfdbfe" stop-opacity="0"/>
+    </radialGradient>
+
+    <linearGradient id="shade-bot" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#000000" stop-opacity="0"/>
+      <stop offset="74%" stop-color="#000000" stop-opacity="0"/>
+      <stop offset="93%" stop-color="#000000" stop-opacity="0.16"/>
+      <stop offset="100%" stop-color="#000000" stop-opacity="0.34"/>
+    </linearGradient>
+
+</defs><rect width="512" height="512" fill="url(#bg)"/><g fill="#ffaf42"><path d="M372 -40H482L434 396H78Z" opacity=".86"/><ellipse cx="256" cy="396" rx="178" ry="44" fill="#fff0ab"/><path d="M0 441H512V512H0Z" opacity=".16"/></g>  <rect width="512" height="512" fill="url(#top-bloom)"/>
+  <rect width="512" height="512" fill="url(#hi-sides)" mask="url(#side-mask)"/>
+  <rect width="512" height="512" fill="url(#hi-top)"/>
+  <rect width="512" height="512" fill="url(#shade-bot)"/>
+</svg>

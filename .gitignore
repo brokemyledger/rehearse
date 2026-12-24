@@ -1,0 +1,4 @@
+/dist/
+/rehearse
+.env*
+!.env.example
