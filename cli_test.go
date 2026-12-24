@@ -76,3 +76,10 @@ func TestEnvFile(t *testing.T) {
 		t.Fatal(e)
 	}
 }
+
+func TestCommandOutputBound(t *testing.T) {
+	output, err := command(t.Context(), []string{"sh", "-c", "printf '%080000d' 1"}, "{file}", "")
+	if err != nil || len(output) != 65536 {
+		t.Fatalf("got %d bytes: %v", len(output), err)
+	}
+}

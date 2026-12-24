@@ -15,11 +15,11 @@ import (
 	"time"
 )
 
-type capped struct{ bytes.Buffer }
+type capped struct{ buf bytes.Buffer }
 
 func (b *capped) Write(p []byte) (int, error) {
 	n := len(p)
-	b.Buffer.Write(p[:min(n, 65536-b.Len())])
+	b.buf.Write(p[:min(n, 65536-b.buf.Len())])
 	return n, nil
 }
 func command(ctx context.Context, args []string, placeholder, value string) (string, error) {
@@ -47,7 +47,7 @@ func command(ctx context.Context, args []string, placeholder, value string) (str
 	if ctx.Err() != nil {
 		e = ctx.Err()
 	}
-	return strings.TrimSpace(output.String()), e
+	return strings.TrimSpace(output.buf.String()), e
 }
 func (a *app) seconds(s suite) int {
 	if a.timeout != 0 {
