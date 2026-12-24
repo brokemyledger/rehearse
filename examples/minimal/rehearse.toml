@@ -1,0 +1,3 @@
+# Lune is the default local runner.
+[local]
+include = ["tests/local/*.luau"]

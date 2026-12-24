@@ -1,0 +1,7 @@
+# Supply your disposable test universe and place IDs.
+[roblox]
+universe = 0
+place = 0
+
+[build]
+command = ["rojo", "build", "test.project.json", "-o", "{output}"]

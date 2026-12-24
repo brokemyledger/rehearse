@@ -1,3 +1,48 @@
+<p align="center"><img src="icon.svg" width="104" alt="Spotlight"></p>
+
 # Rehearse
 
-Run local Luau tests, Roblox engine checks, and Team Test servers from one Linux CLI.
+Run Luau tests on Linux, in the Roblox engine, or on a running Team Test server. No Studio session required.
+
+**Development preview.** Build from source while the first release is being tested. Remote behavior in the Go port has offline coverage only. Use a disposable private experience.
+
+## Try it locally
+
+With Go 1.27.5 and [Lune](https://lune-org.github.io/docs/) on your PATH, run these commands from this checkout.
+
+```sh
+go build -o rehearse .
+./rehearse local --config examples/minimal/rehearse.toml
+```
+
+Install the current checkout with `go install .` and put your Go binary directory on PATH. Check `command -v rehearse` if you have another installation.
+
+In a trusted game project, put standalone Luau scripts in `tests/local`. A failed assertion must cause the runner to exit nonzero.
+
+```sh
+rehearse list
+rehearse local --filter Inventory
+rehearse doctor
+rehearse --json
+```
+
+## Choose where to run
+
+| Command | Default files | What happens |
+| --- | --- | --- |
+| `rehearse local` | `tests/local/*.luau`, `tests/lune/*.luau` | One Lune process per file |
+| `rehearse engine` | `tests/engine/*.luau`, `tests/cloud/*.luau` | One fresh Roblox execution per file |
+| `rehearse server` | `tests/server/*.luau` | Files share one running Team Test server |
+| `rehearse` | All discovered files | Local first, then one build and one unpublished save for both remote environments |
+
+**Remote runs change the editable test place.** Use a separate test universe and restrict the key to it. Never use production or staging. Rehearse never requests publication. A running server has no interactive players.
+
+## Set up Roblox
+
+1. Run `rehearse init` in the project root. Existing config files are preserved.
+2. Edit `rehearse.toml` with your private test IDs and a test build. See [Rojo](examples/rojo/rehearse.toml) and [Rogen](examples/rogen/rehearse.toml).
+3. Run `rehearse auth` for a Creator Dashboard link. Review the target and permissions. Supply the key through `ROBLOX_API_KEY`.
+4. Add a remote script. Raise an error on failure and explicitly `return true` on success. Frameworks can use an [entry script like this TestService example](examples/testservice/tests/engine/Example.luau).
+5. Run `rehearse doctor`, then `rehearse engine` or `rehearse server`.
+
+See the [CLI guide](docs/index.md), [security policy](SECURITY.md), [contributing guide](CONTRIBUTING.md) and [MIT license](LICENSE).
