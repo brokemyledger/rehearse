@@ -55,6 +55,6 @@ Counts refer to entry files. Discovery returns pending entries. Runs include ela
 
 ## Diagnose a failure
 
-Human error messages go to stderr. Use `--verbose` to include logs for passing tests. Output is capped at 64 KiB per file. Remote logs are best effort, up to five pages within five seconds after completion. Inspect logs for private data before sharing them.
+Human error messages go to stderr. Use `--verbose` to include logs for passing tests. Output is capped at 64 KiB per file. Remote logs are best effort, up to five pages within five seconds after completion or a local polling timeout. Inspect logs for private data before sharing them.
 
 A client timeout cannot guarantee remote cancellation. During server creation, Rehearse allows up to five extra seconds to recover the job ID. Shutdown gets a separate two-minute deadline. A second interrupt can force exit before cleanup finishes. If creation lost its response, the server may remain until Roblox stops it for inactivity.

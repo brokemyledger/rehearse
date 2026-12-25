@@ -15,11 +15,16 @@ import (
 	"time"
 )
 
-type capped struct{ buf bytes.Buffer }
+type capped struct {
+	buf       bytes.Buffer
+	truncated bool
+}
 
 func (b *capped) Write(p []byte) (int, error) {
 	n := len(p)
-	b.buf.Write(p[:min(n, 65536-b.buf.Len())])
+	take := min(n, 65536-b.buf.Len())
+	b.truncated = b.truncated || take < n
+	b.buf.Write(p[:take])
 	return n, nil
 }
 func command(ctx context.Context, args []string, placeholder, value string) (string, error) {
@@ -156,27 +161,28 @@ func (a *app) execute(ctx context.Context, c config) (code int, err error) {
 		}
 		a.note("RUN", t.File)
 		start := time.Now()
-		test, cancel := deadline(ctx, a.seconds(s))
+
 		var e error
 		var log string
 		failureCode := 1
 		if t.Environment == "local" {
+			test, cancel := deadline(ctx, a.seconds(s))
 			log, e = command(test, s.Command, "{file}", t.File)
+			cancel()
 			var exit *exec.ExitError
-			if e != nil && !errors.As(e, &exit) && test.Err() == nil {
+			if e != nil && !errors.As(e, &exit) && !errors.Is(e, context.DeadlineExceeded) {
 				failureCode = 3
 			}
 		} else {
 			var source []byte
 			source, e = os.ReadFile(t.File)
 			if e == nil {
-				e = r.test(test, string(source), a.seconds(s), a.verbose, &log)
+				e = r.test(ctx, string(source), a.seconds(s), a.verbose, &log)
 			}
 			if e != nil && !errors.Is(e, testFailure) {
 				failureCode = 4
 			}
 		}
-		cancel()
 		if errors.Is(e, context.DeadlineExceeded) {
 			e = fmt.Errorf("%s test timed out after %ds", t.Environment, a.seconds(s))
 		}

@@ -19,7 +19,7 @@ You can run your first test on Linux without a Roblox account or API key.
 
 ```toml
 [tools]
-rehearse = "brokemyledger/rehearse@0.2.0"
+rehearse = "brokemyledger/rehearse@0.2.1"
 lune = "lune-org/lune@0.11.2"
 ```
 
