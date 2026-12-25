@@ -2,6 +2,23 @@
 
 ## Unreleased
 
+## 0.3.0
+
+- **1Password CLI authentication.** Configure `[auth]` with `provider = "1password"` and an `op://` secret reference in `rehearse.toml` to resolve `ROBLOX_API_KEY` automatically via `op read` when remote tests run.
+- **Explicit credential precedence.** `ROBLOX_API_KEY` in the environment and `--env-file` still take precedence over `[auth]`, and local commands never retrieve secrets.
+- **Offline diagnostics.** `rehearse doctor` validates `[auth]` configuration and `op` availability without reading secrets.
+- **Subprocess isolation.** Rehearse strips 1Password session tokens (`OP_SESSION_*`) and Connect host settings from build and local test environments alongside existing Roblox and token variables.
+
+<details>
+<summary>Full changelog</summary>
+
+- Added optional `[auth]` 1Password CLI integration supporting interactive sessions, desktop app integration, and service accounts (`OP_SERVICE_ACCOUNT_TOKEN`).
+- Added strict `op://` reference validation, actionable error diagnostics, offline regression tests, and an example configuration under `examples/1password/`.
+
+[Compare v0.2.1 → v0.3.0](https://github.com/brokemyledger/rehearse/compare/v0.2.1...v0.3.0)
+
+</details>
+
 ## 0.2.1
 
 - **Private test IDs.** Put both IDs together in TOML, the environment or the explicit dotenv file. Rehearse stops before upload if the pair is split.

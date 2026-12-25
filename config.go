@@ -12,13 +12,20 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 )
 
 type suite struct {
 	Include, Exclude, Command []string
 	Timeout                   int
 }
+type authConfig struct {
+	Provider  string
+	Reference string
+}
 type config struct {
+	Auth   authConfig
 	Roblox struct{ Universe, Place int64 }
 	Build  struct {
 		Command []string
@@ -70,7 +77,55 @@ func load(path string) (config, error) {
 		}
 		return c, e
 	}
+	if e = c.validateAuth(); e != nil {
+		return c, e
+	}
 	return c, os.Chdir(filepath.Dir(path))
+}
+func (c config) hasAuth() bool {
+	return c.Auth.Provider != "" || c.Auth.Reference != ""
+}
+func (c config) validateAuth() error {
+	if !c.hasAuth() {
+		return nil
+	}
+	if c.Auth.Provider == "" {
+		return errors.New(`[auth] provider must be "1password" when reference is set`)
+	}
+	if c.Auth.Provider != "1password" {
+		return fmt.Errorf(`unsupported [auth] provider %q; only "1password" is supported`, c.Auth.Provider)
+	}
+	if c.Auth.Reference == "" {
+		return errors.New(`set [auth] reference to a 1Password secret reference such as "op://Vault/Item/credential"`)
+	}
+	if !validOPReference(c.Auth.Reference) {
+		return errors.New(`invalid [auth] reference; expected "op://<vault>/<item>/<field>" or "op://<vault>/<item>/<section>/<field>"`)
+	}
+	return nil
+}
+func validOPReference(ref string) bool {
+	if !utf8.ValidString(ref) || strings.TrimSpace(ref) != ref {
+		return false
+	}
+	rest, ok := strings.CutPrefix(ref, "op://")
+	if !ok {
+		return false
+	}
+	for _, r := range rest {
+		if unicode.IsControl(r) || r == '?' || r == '#' {
+			return false
+		}
+	}
+	parts := strings.Split(rest, "/")
+	if len(parts) != 3 && len(parts) != 4 {
+		return false
+	}
+	for _, part := range parts {
+		if strings.TrimSpace(part) == "" {
+			return false
+		}
+	}
+	return true
 }
 func (c config) settings(name string) suite {
 	switch name {
@@ -154,7 +209,7 @@ func (c config) validateRemote() error {
 	if c.Roblox.Place <= 0 {
 		placeErr = errors.New("set [roblox] place or ROBLOX_PLACE_ID to a private testing place ID")
 	}
-	return errors.Join(universeErr, placeErr, c.validateBuild())
+	return errors.Join(universeErr, placeErr, c.validateBuild(), c.validateAuth())
 }
 func (c config) validateBuild() error {
 	if (len(c.Build.Command) > 0) == (c.Build.Place != "") {

@@ -60,11 +60,11 @@ timeout = 120
 
 Each `include` replaces the defaults for that environment. Use `[]` to disable one. Only local accepts a custom runner. Commands run directly as argument arrays. A nonzero exit fails the file.
 
-**Upgrading from 0.1?** Unknown TOML settings now fail validation. Remove obsolete sections such as `[auth]`. Repeated filters now select the union of matches.
+**Upgrading from 0.1?** Unknown TOML settings now fail validation. Remove obsolete keys before upgrading, or migrate to the supported `[auth]` settings for [1Password CLI](remote.md#1password-cli-auth). Repeated filters now select the union of matches.
 
 ## Private test targets
 
-Keep the [build command](remote.md#choose-a-build) in Git. Set positive integer `universe` and `place` under `[roblox]` or supply `ROBLOX_UNIVERSE_ID` and `ROBLOX_PLACE_ID` privately. Provide both IDs together in one source. Split pairs and conflicting nonzero settings stop the run before upload. See [credentials and test IDs](remote.md#credentials-and-test-ids).
+Keep the [build command](remote.md#choose-a-build) in Git. Set positive integer `universe` and `place` under `[roblox]` or supply `ROBLOX_UNIVERSE_ID` and `ROBLOX_PLACE_ID` privately. Provide both IDs together in one source. Split pairs and conflicting nonzero settings stop the run before upload. You can supply `ROBLOX_API_KEY` through the environment, `--env-file`, or optional `[auth]` 1Password CLI configuration. See [credentials and test IDs](remote.md#credentials-and-test-ids).
 
 ## Run options
 

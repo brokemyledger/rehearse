@@ -14,4 +14,4 @@ Concurrent saves can change the latest revision between upload and execution. Re
 
 ## Credentials and release authority
 
-Use a fixed Open Cloud origin, reject redirects and keep secret providers external. Project config can execute arbitrary commands. Trust the checkout before running it. Separate ordinary CI from release credentials and require a deliberate publication decision.
+Use a fixed Open Cloud origin, reject redirects and keep credential handling minimal with no third-party secret SDKs. Explicit `ROBLOX_API_KEY` and `--env-file` values always take precedence over optional `[auth]` configuration. Native 1Password support shells out directly to the official `op read` CLI without adding a generic provider abstraction, validates `op://` references strictly before execution, retrieves secrets only when remote tests run, and keeps `rehearse doctor` completely offline. Project config can execute arbitrary commands and specify secret references; trust the checkout before running it and scope service accounts to disposable test vaults. Separate ordinary CI from release credentials and require a deliberate publication decision.
