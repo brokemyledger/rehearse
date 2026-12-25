@@ -102,7 +102,7 @@ func cli(ctx context.Context, args []string) int {
 		if name == "help" {
 			name = f.Arg(1)
 		}
-		if name != "" {
+		if name != "" && name != "help" {
 			hint, ok := commandHelp[name]
 			if !ok {
 				fmt.Fprintf(os.Stderr, "ERROR unknown command %q\n", name)
@@ -183,7 +183,9 @@ func (a *app) run(ctx context.Context, mode string) (int, error) {
 		if a.universe == 0 {
 			return 0, nil
 		}
-		mode = "auth"
+		var created config
+		created.Roblox.Universe = a.universe
+		return a.showLink(created)
 	case "auth", "list", "doctor", "all", "local", "engine", "server":
 	default:
 		return 2, fmt.Errorf("unknown command %q; see --help", mode)
@@ -207,12 +209,7 @@ func (a *app) run(ctx context.Context, mode string) (int, error) {
 		if err := a.target(&c); err != nil {
 			return 2, err
 		}
-		link, e := c.link()
-		if e != nil {
-			return 2, e
-		}
-		a.note("OK", "Set ROBLOX_API_KEY externally or create a test-only key. Review the permissions before generating it.\n"+link)
-		return 0, nil
+		return a.showLink(c)
 	}
 	selection := mode
 	if mode == "list" || mode == "doctor" {
@@ -264,15 +261,17 @@ func (a *app) variable(name string) (string, error) {
 		}
 		a.vars = v
 	}
-	return a.vars[name], nil
+	return strings.TrimSpace(a.vars[name]), nil
 }
 
 func (a *app) target(c *config) error {
+	target := c.Roblox
+	supplied := 0
 	for _, field := range []struct {
 		name string
 		dest *int64
 	}{
-		{"ROBLOX_UNIVERSE_ID", &c.Roblox.Universe}, {"ROBLOX_PLACE_ID", &c.Roblox.Place},
+		{"ROBLOX_UNIVERSE_ID", &target.Universe}, {"ROBLOX_PLACE_ID", &target.Place},
 	} {
 		value, e := a.variable(field.name)
 		if e != nil {
@@ -289,7 +288,12 @@ func (a *app) target(c *config) error {
 			return fmt.Errorf("%s conflicts with the configured target; refusing to switch test experiences", field.name)
 		}
 		*field.dest = id
+		supplied++
 	}
+	if target.Universe > 0 && target.Place > 0 && target != c.Roblox && supplied != 2 {
+		return errors.New("provide both test IDs together in [roblox] or together in the environment")
+	}
+	c.Roblox = target
 	return nil
 }
 
@@ -320,6 +324,8 @@ func (a *app) doctor(c config, local, remote bool) (int, error) {
 		err := a.target(&c)
 		if err == nil {
 			err = c.validateRemote()
+		} else {
+			err = errors.Join(err, c.validateBuild())
 		}
 		if err != nil {
 			issues = append(issues, err)
@@ -360,4 +366,13 @@ func (a *app) credentials() error {
 		}
 	}
 	return nil
+}
+
+func (a *app) showLink(c config) (int, error) {
+	link, e := c.link()
+	if e != nil {
+		return 2, e
+	}
+	a.note("OK", "Set ROBLOX_API_KEY externally or create a test-only key. Review the permissions before generating it.\n"+link)
+	return 0, nil
 }

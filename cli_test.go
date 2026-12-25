@@ -47,11 +47,13 @@ func TestInitAndDiscover(t *testing.T) {
 func TestLocal(t *testing.T) {
 	t.Chdir(t.TempDir())
 	t.Setenv("ROBLOX_API_KEY", "fake")
+	t.Setenv("ROBLOX_PLACE_ID", "22")
+	t.Setenv("ROBLOX_UNIVERSE_ID", "11")
 	t.Setenv("OP_SERVICE_ACCOUNT_TOKEN", "fake")
 	put(t, "rehearse.toml", `[local]
 command=["sh","{file}"]
 include=["*.sh"]`)
-	put(t, "a.sh", `test -z "$ROBLOX_API_KEY$OP_SERVICE_ACCOUNT_TOKEN"`)
+	put(t, "a.sh", `test -z "$ROBLOX_API_KEY$OP_SERVICE_ACCOUNT_TOKEN$ROBLOX_UNIVERSE_ID$ROBLOX_PLACE_ID"`)
 	if cli(t.Context(), []string{"local", "--json"}) != 0 {
 		t.Fatal("local failed")
 	}
@@ -154,5 +156,56 @@ func TestIndentation(t *testing.T) {
 	out, e := command(t.Context(), []string{"printf", "  one\\n  two\\n"}, "{file}", "")
 	if e != nil || out != "  one\n  two" {
 		t.Fatal(out, e)
+	}
+}
+
+func TestTargetRequiresCompletePair(t *testing.T) {
+	for _, source := range []string{"universe", "place"} {
+		var c config
+		a := app{options: options{env: "private.env"}, vars: map[string]string{}}
+		if source == "universe" {
+			c.Roblox.Universe = 11
+			a.vars["ROBLOX_PLACE_ID"] = "22"
+		} else {
+			c.Roblox.Place = 22
+			a.vars["ROBLOX_UNIVERSE_ID"] = "11"
+		}
+		before := c.Roblox
+		if a.target(&c) == nil || c.Roblox != before {
+			t.Fatal("mixed targets accepted")
+		}
+		a.vars["ROBLOX_UNIVERSE_ID"] = " 11 "
+		a.vars["ROBLOX_PLACE_ID"] = " 22 "
+		if err := a.target(&c); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+func TestInitIgnoresAmbientTarget(t *testing.T) {
+	t.Chdir(t.TempDir())
+	t.Setenv("ROBLOX_UNIVERSE_ID", "99")
+	var a app
+	a.json = true
+	a.universe = 11
+	if code, e := a.run(t.Context(), "init"); code != 0 || e != nil {
+		t.Fatal(code, e)
+	}
+	if !strings.Contains(strings.Join(a.Messages, " "), "%3A11%3A") {
+		t.Fatal(a.Messages)
+	}
+}
+func TestDoctorReportsBuildAndTarget(t *testing.T) {
+	t.Chdir(t.TempDir())
+	if e := initialize(11, 22); e != nil {
+		t.Fatal(e)
+	}
+	put(t, "tests/server/Test.luau", "return true")
+	t.Setenv("ROBLOX_UNIVERSE_ID", "99")
+	t.Setenv("ROBLOX_API_KEY", "")
+	var a app
+	a.json = true
+	code, err := a.run(t.Context(), "doctor")
+	if code != 2 || err == nil || !strings.Contains(err.Error(), "conflicts") || !strings.Contains(err.Error(), "build.command") {
+		t.Fatal(err)
 	}
 }

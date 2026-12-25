@@ -227,6 +227,10 @@ func (r *cloud) script(source string) string {
 	rest := source
 	for len(rest) > 0 {
 		line, tail, found := strings.Cut(rest, "\n")
+		// Luau also ends a line comment at a lone CR. Never skip code after it.
+		if strings.ContainsRune(strings.TrimSuffix(line, "\r"), '\r') {
+			break
+		}
 		trimmed := strings.TrimSpace(line)
 		if !found || (trimmed != "" && (!strings.HasPrefix(trimmed, "--") || strings.HasPrefix(trimmed, "--["))) {
 			break
@@ -237,6 +241,23 @@ func (r *cloud) script(source string) string {
 	return source[:len(source)-len(rest)] + guard + rest
 }
 
+func (r *cloud) redact(s string) string {
+	if r.key == "" {
+		return s
+	}
+	return strings.ReplaceAll(s, r.key, "[redacted]")
+}
+
+func logNotice(out *capped, notice string) string {
+	data := out.buf.Bytes()
+	data = data[:min(len(data), 65536-len(notice)-1)]
+	text := strings.TrimRight(strings.ToValidUTF8(string(data), ""), "\r\n")
+	if text == "" {
+		return notice
+	}
+	return text + "\n" + notice
+}
+
 func (r *cloud) logs(ctx context.Context, poll string) string {
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
@@ -245,15 +266,18 @@ func (r *cloud) logs(ctx context.Context, poll string) string {
 	for range 5 {
 		page, err := r.request(ctx, "GET", route, nil)
 		if err != nil {
-			return out.buf.String() + "[remote logs unavailable]"
+			return logNotice(&out, "[remote logs unavailable]")
 		}
 		for _, chunk := range page.LuauExecutionSessionTaskLogs {
 			for _, msg := range chunk.Messages {
-				fmt.Fprintln(&out, strings.ReplaceAll(msg, r.key, "[redacted]"))
+				fmt.Fprintln(&out, r.redact(msg))
 			}
 		}
 		for _, line := range page.GameServerLogs {
-			fmt.Fprintln(&out, strings.ReplaceAll(line.Message, r.key, "[redacted]"))
+			fmt.Fprintln(&out, r.redact(line.Message))
+		}
+		if out.truncated {
+			break
 		}
 		if page.NextPageToken == "" {
 			return strings.TrimRight(out.buf.String(), "\r\n")
@@ -263,10 +287,12 @@ func (r *cloud) logs(ctx context.Context, poll string) string {
 		}
 		route = poll + "/logs?pageToken=" + url.QueryEscape(page.NextPageToken)
 	}
-	return out.buf.String() + "[remote logs truncated]"
+	return logNotice(&out, "[remote logs truncated]")
 }
 
-func (r *cloud) test(ctx context.Context, source string, seconds int, verbose bool, log *string) error {
+func (r *cloud) test(parent context.Context, source string, seconds int, verbose bool, log *string) (err error) {
+	ctx, cancel := deadline(parent, seconds)
+	defer cancel()
 	data := map[string]any{"script": r.script(source)}
 	route := "cloud/v2/" + r.pinned() + "/luau-execution-session-tasks"
 	if r.server != "" {
@@ -292,6 +318,13 @@ func (r *cloud) test(ctx context.Context, source string, seconds int, verbose bo
 		}
 		poll = "cloud/v2/" + task.Path
 	}
+	// A timed-out poll can still have useful partial logs. Keep the log
+	// budget independent of the task deadline while respecting interruption.
+	defer func() {
+		if parent.Err() == nil && (verbose || err != nil) {
+			*log = r.logs(parent, poll)
+		}
+	}()
 	for task.State == "PENDING" || task.State == "QUEUED" || task.State == "PROCESSING" || task.State == "RUNNING" {
 		if e = wait(ctx, 2*r.interval); e != nil {
 			return e
@@ -301,20 +334,21 @@ func (r *cloud) test(ctx context.Context, source string, seconds int, verbose bo
 			return e
 		}
 	}
-	err := r.outcome(task)
-	if verbose || err != nil {
-		*log = r.logs(ctx, poll)
-	}
-	return err
+	return r.outcome(task)
 }
 func (r *cloud) outcome(task reply) error {
 	if task.State != "COMPLETE" {
-		var detail struct{ Message string }
-		_ = json.Unmarshal(task.Error, &detail)
+		var detail struct{ Message, Code string }
+		if json.Unmarshal(task.Error, &detail) != nil {
+			_ = json.Unmarshal(task.Error, &detail.Message)
+		}
+		if detail.Message == "" {
+			detail.Message = detail.Code
+		}
 		if detail.Message == "" {
 			detail.Message = "Roblox task " + task.State
 		}
-		return fmt.Errorf("%w: %.1200s", testFailure, strings.ReplaceAll(detail.Message, r.key, "[redacted]"))
+		return fmt.Errorf("%w: %.1200s", testFailure, r.redact(detail.Message))
 	}
 	results := task.Output.Results
 	if len(results) == 0 || !(results[0] == true || r.server != "" && results[0] == "true") {

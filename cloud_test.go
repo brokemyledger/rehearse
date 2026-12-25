@@ -8,6 +8,7 @@ import (
 	"testing"
 	"testing/synctest"
 	"time"
+	"unicode/utf8"
 )
 
 type transport func(*http.Request) (*http.Response, error)
@@ -32,7 +33,7 @@ func fake(t *testing.T, steps ...step) *cloud {
 		}
 		s := steps[0]
 		steps = steps[1:]
-		if req.Method != s.method || req.URL.Path != "/"+s.path || req.Header.Get("x-api-key") != "placeholder" {
+		if req.Method != s.method || req.URL.RequestURI() != "/"+s.path || req.Header.Get("x-api-key") != "placeholder" {
 			t.Fatalf("unexpected %s %s", req.Method, req.URL.Path)
 		}
 		b, _ := io.ReadAll(req.Body)
@@ -171,7 +172,7 @@ func TestGuardPreservesSourceLines(t *testing.T) {
 func TestFailureLogs(t *testing.T) {
 	r := fake(t, step{"POST", engine, `{"path":"` + task + `","state":"FAILED","error":{"message":"line 2: placeholder"}}`, 200},
 		step{"GET", "cloud/v2/" + task + "/logs", `{"luauExecutionSessionTaskLogs":[{"messages":["hello","placeholder"]}],"nextPageToken":"b"}`, 200},
-		step{"GET", "cloud/v2/" + task + "/logs", `{"luauExecutionSessionTaskLogs":[{"messages":["world"]}]}`, 200})
+		step{"GET", "cloud/v2/" + task + "/logs?pageToken=b", `{"luauExecutionSessionTaskLogs":[{"messages":["world"]}]}`, 200})
 	var log string
 	err := r.test(t.Context(), "", 90, false, &log)
 	if err == nil || err.Error() != "test failed: line 2: [redacted]" || log != "hello\n[redacted]\nworld" {
@@ -188,6 +189,42 @@ func TestServerVerboseLogs(t *testing.T) {
 		var log string
 		if err := r.test(t.Context(), "", 90, true, &log); err != nil || log != tc.want {
 			t.Fatal(err, log)
+		}
+	}
+}
+
+func TestGuardBeforeCodeAfterBareCR(t *testing.T) {
+	r := fake(t)
+	for _, source := range []string{"--!strict\rprint(1)\nreturn true", "-- comment\rreturn true\n", "-- comment\r\rprint(1)\r\n"} {
+		if !strings.HasPrefix(r.script(source), "assert(game.") {
+			t.Fatal("skipped code after CR")
+		}
+	}
+}
+
+func TestLogBudgetAfterTimeout(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := fake(t, step{"POST", engine, `{"path":"` + task + `","state":"RUNNING"}`, 200},
+			step{"GET", "cloud/v2/" + task + "/logs", `{"luauExecutionSessionTaskLogs":[{"messages":["before timeout"]}]}`, 200})
+		r.interval = time.Second
+		var log string
+		if err := r.test(t.Context(), "", 1, false, &log); err != context.DeadlineExceeded || log != "before timeout" {
+			t.Fatal(err, log)
+		}
+	})
+}
+func TestTruncatedRemoteLogs(t *testing.T) {
+	r := fake(t, step{"GET", job + "/logs", `{"gameServerLogs":[{"message":"` + strings.Repeat("⚡", 25000) + `"}]}`, 200})
+	got := r.logs(t.Context(), job)
+	if len(got) > 65536 || !strings.HasSuffix(got, "\n[remote logs truncated]") || !utf8.ValidString(got) {
+		t.Fatal(len(got))
+	}
+}
+func TestTaskErrorDetails(t *testing.T) {
+	for _, raw := range []string{`"TIMEOUT"`, `{"code":"TIMEOUT"}`} {
+		err := (&cloud{}).outcome(reply{State: "FAILED", Error: []byte(raw)})
+		if err == nil || err.Error() != "test failed: TIMEOUT" {
+			t.Fatal(err)
 		}
 	}
 }

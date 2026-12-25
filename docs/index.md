@@ -63,7 +63,7 @@ Each `include` replaces the defaults for that environment. Use `[]` to disable o
 
 ## Private test targets
 
-Keep the [build command](remote.md#choose-a-build) in Git. Set positive integer `universe` and `place` under `[roblox]` or supply `ROBLOX_UNIVERSE_ID` and `ROBLOX_PLACE_ID` privately. Conflicting nonzero settings stop the run before upload. See [credentials and test IDs](remote.md#credentials-and-test-ids).
+Keep the [build command](remote.md#choose-a-build) in Git. Set positive integer `universe` and `place` under `[roblox]` or supply `ROBLOX_UNIVERSE_ID` and `ROBLOX_PLACE_ID` privately. Provide both IDs together in one source. Split pairs and conflicting nonzero settings stop the run before upload. See [credentials and test IDs](remote.md#credentials-and-test-ids).
 
 ## Run options
 
