@@ -1,0 +1,14 @@
+# Supply your disposable test universe and place IDs, or set
+# ROBLOX_UNIVERSE_ID and ROBLOX_PLACE_ID in your environment.
+[roblox]
+universe = 0
+place = 0
+
+# Optional 1Password CLI integration. Explicit ROBLOX_API_KEY or --env-file
+# credentials always take precedence over [auth].
+[auth]
+provider = "1password"
+reference = "op://Vault/Item/credential"
+
+[build]
+command = ["rojo", "build", "test.project.json", "-o", "{output}"]

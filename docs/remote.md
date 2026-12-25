@@ -36,7 +36,23 @@ place = "build/test.rbxl"
 
 1. Provide `ROBLOX_UNIVERSE_ID` and `ROBLOX_PLACE_ID` in your environment. Alternatively, `init --universe … --place …` writes IDs into TOML. Unfilled zero placeholders block remote runs.
 2. Run `rehearse auth`. Review the test universe and [minimum permissions](../SECURITY.md) in Creator Dashboard before generating the key. Skip this step if you already have a restricted key.
-3. Inject `ROBLOX_API_KEY` using a secret manager. Check your setup with `rehearse doctor`.
+3. Supply `ROBLOX_API_KEY` via your environment, `--env-file`, or optional 1Password CLI configuration below. Check your setup with `rehearse doctor`.
+
+### 1Password CLI (`[auth]`)
+
+To retrieve `ROBLOX_API_KEY` automatically without wrapping commands in `op run`, add `[auth]` to `rehearse.toml` ([example](../examples/1password/rehearse.toml)):
+
+```toml
+[auth]
+provider = "1password"
+reference = "op://Vault/Item/credential"
+```
+
+- **Precedence.** An explicit `ROBLOX_API_KEY` in the environment or in `--env-file` always takes precedence over `[auth]`. If `--env-file` supplies only `ROBLOX_UNIVERSE_ID` and `ROBLOX_PLACE_ID`, Rehearse still resolves the key through `[auth]` without falling back to shell variables.
+- **Lazy retrieval.** Rehearse only calls `op read` when a remote command (`engine`, `server`, or `all` with remote tests) actually needs a key. `list`, `local`, `auth`, and `doctor` never retrieve secrets.
+- **Interactive sessions and service accounts.** Rehearse works with 1Password desktop app integration, `op signin` sessions, and `OP_SERVICE_ACCOUNT_TOKEN` (or Connect). Set `OP_ACCOUNT` if you have multiple 1Password accounts configured.
+- **Offline checks.** `rehearse doctor` validates `[auth]` syntax and checks that `op` is on `PATH` without reading secrets.
+- **Trust boundary.** Review `[auth]` before running remote commands in an untrusted repository, and scope any service account token to a dedicated vault containing only disposable test credentials. See [Security](../SECURITY.md).
 
 <details>
 <summary>Using a private dotenv file instead</summary>

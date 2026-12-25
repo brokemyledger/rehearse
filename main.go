@@ -336,14 +336,41 @@ func (a *app) doctor(c config, local, remote bool) (int, error) {
 		if len(c.Build.Command) > 0 {
 			checkTool(c.Build.Command[0])
 		}
-		if e := a.credentials(); e != nil {
-			if a.key == "" && a.env == "" {
+		if c.hasAuth() {
+			a.note("OK", fmt.Sprintf("1Password auth configured (%s)", c.Auth.Reference))
+			e := a.credentials()
+			switch {
+			case e == nil:
+				a.note("OK", "Key present (overrides 1Password auth), permissions unchecked")
+				if _, err := exec.LookPath("op"); err != nil {
+					a.note("WARN", `1Password CLI ("op") not found on PATH; unused while ROBLOX_API_KEY is set`)
+				} else {
+					a.note("OK", "op available")
+				}
+			case errors.Is(e, errMissingKey):
+				if _, err := exec.LookPath("op"); err != nil {
+					issues = append(issues, errMissingOP)
+				} else {
+					a.note("OK", "op available (secret not retrieved)")
+				}
+			default:
+				issues = append(issues, e)
+			}
+		} else if e := a.credentials(); e != nil {
+			if errors.Is(e, errMissingKey) && a.env == "" {
 				a.note("WARN", e.Error())
 			} else {
 				issues = append(issues, e)
 			}
 		} else {
 			a.note("OK", "Key present, permissions unchecked")
+		}
+	} else if c.hasAuth() {
+		a.note("OK", fmt.Sprintf("1Password auth configured (%s)", c.Auth.Reference))
+		if _, err := exec.LookPath("op"); err != nil {
+			a.note("WARN", errMissingOP.Error())
+		} else {
+			a.note("OK", "op available")
 		}
 	}
 	if len(issues) > 0 {
@@ -358,13 +385,26 @@ func (a *app) credentials() error {
 		return err
 	}
 	if a.key == "" {
-		return errors.New("missing ROBLOX_API_KEY; run rehearse auth")
+		return errMissingKey
 	}
-	for _, r := range a.key {
-		if r < 33 || r > 126 {
-			return errors.New("invalid API key")
-		}
+	return validateKey(a.key)
+}
+func (a *app) resolveCredentials(ctx context.Context, c config) error {
+	err := a.credentials()
+	if err == nil || !errors.Is(err, errMissingKey) || !c.hasAuth() {
+		return err
 	}
+	if !a.json {
+		a.note("RUN", fmt.Sprintf("Reading API key from 1Password (%s)", c.Auth.Reference))
+	}
+	opCtx, cancel := deadline(ctx, a.seconds(suite{}))
+	key, err := opRead(opCtx, c.Auth.Reference, !a.json)
+	cancel()
+	if err != nil {
+		return err
+	}
+	a.key = key
+	a.note("OK", "Resolved API key from 1Password")
 	return nil
 }
 

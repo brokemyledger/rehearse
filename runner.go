@@ -36,8 +36,11 @@ func command(ctx context.Context, args []string, placeholder, value string) (str
 	cmd.Env = []string{}
 	for _, v := range os.Environ() {
 		name, _, _ := strings.Cut(v, "=")
-		switch name {
-		case "ROBLOX_UNIVERSE_ID", "ROBLOX_PLACE_ID", "ROBLOX_API_KEY", "OP_SERVICE_ACCOUNT_TOKEN", "OP_CONNECT_TOKEN", "GITHUB_TOKEN", "GH_TOKEN":
+		switch {
+		case name == "ROBLOX_UNIVERSE_ID" || name == "ROBLOX_PLACE_ID" || name == "ROBLOX_API_KEY" ||
+			name == "OP_SERVICE_ACCOUNT_TOKEN" || name == "OP_CONNECT_TOKEN" || name == "OP_CONNECT_HOST" ||
+			name == "GITHUB_TOKEN" || name == "GH_TOKEN" ||
+			strings.HasPrefix(name, "OP_SESSION_"):
 			continue
 		}
 		cmd.Env = append(cmd.Env, v)
@@ -130,7 +133,7 @@ func (a *app) execute(ctx context.Context, c config) (code int, err error) {
 			if e := c.validateRemote(); e != nil {
 				return 2, e
 			}
-			if e := a.credentials(); e != nil {
+			if e := a.resolveCredentials(ctx, c); e != nil {
 				return 3, e
 			}
 			r.key = a.key
