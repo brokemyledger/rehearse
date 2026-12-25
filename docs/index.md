@@ -2,7 +2,7 @@
 
 # Rehearse CLI guide
 
-[Quickstart](../README.md#quickstart) · **CLI guide** · [Roblox setup](remote.md) · [CI and JSON](ci.md) · [Troubleshooting](knowledge/roblox.md)
+[Quickstart](quickstart.md) · **CLI guide** · [Roblox setup](remote.md) · [CI and JSON](ci.md) · [Troubleshooting](knowledge/roblox.md)
 
 Run `rehearse` from a project or any subdirectory. Start with `rehearse list` to see what it will run without building or contacting Roblox.
 
@@ -19,7 +19,8 @@ Run `rehearse` from a project or any subdirectory. Start with `rehearse list` to
 | Preview discovery | `rehearse list` | Reports paths and environments. |
 | Check setup | `rehearse doctor` | Checks tools, settings and credential presence offline. It cannot verify permissions. |
 
-Remote runs save an unpublished revision. Read the [private test setup](remote.md) before running them.
+> [!IMPORTANT]
+> Engine and server runs **change the editable test place**. Use a [separate private test universe](remote.md) with a restricted key. Both environments use the same unpublished revision within a run.
 
 ## Select files
 

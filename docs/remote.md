@@ -1,4 +1,4 @@
-[Quickstart](../README.md#quickstart) · [CLI guide](index.md) · **Roblox setup** · [CI and JSON](ci.md) · [Troubleshooting](knowledge/roblox.md)
+[Quickstart](quickstart.md) · [CLI guide](index.md) · **Roblox setup** · [CI and JSON](ci.md) · [Troubleshooting](knowledge/roblox.md)
 
 # Run tests on Roblox
 

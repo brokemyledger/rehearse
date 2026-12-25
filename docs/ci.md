@@ -1,4 +1,4 @@
-[Quickstart](../README.md#quickstart) · [CLI guide](index.md) · [Roblox setup](remote.md) · **CI and JSON** · [Troubleshooting](knowledge/roblox.md)
+[Quickstart](quickstart.md) · [CLI guide](index.md) · [Roblox setup](remote.md) · **CI and JSON** · [Troubleshooting](knowledge/roblox.md)
 
 # CI and automation
 
