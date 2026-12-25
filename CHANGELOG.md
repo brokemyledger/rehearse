@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.2.1
+
 - Keep the runtime guard ahead of user code with mixed line endings.
 - Provide both private target IDs together in TOML, in the environment or in the explicit dotenv file. Split pairs now fail before upload.
 - Retrieve partial task logs after polling timeouts, label truncated logs and preserve Roblox error details.
