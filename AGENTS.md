@@ -7,4 +7,4 @@ Read [contributing](CONTRIBUTING.md) and [security](SECURITY.md). Follow the [gu
 - Review the diff and add regression coverage. Obtain independent review for credentials, remote writes and publishing changes.
 - Update the smallest relevant document. Record lasting design choices under docs/decisions and verified platform behavior under docs/knowledge. Link new pages from the guide.
 - Keep examples anonymous. Never commit secrets, personal setup or raw session transcripts.
-- Use pull requests. Release publication requires explicit authorization.
+- Use pull requests following [Git workflow](docs/maintenance/git-workflow.md). Release publication requires explicit authorization.
