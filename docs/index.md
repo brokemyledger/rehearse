@@ -80,4 +80,4 @@ Keep the [build command](remote.md#choose-a-build) in Git. Set positive integer 
 
 ## Maintaining Rehearse
 
-[Contributing](../CONTRIBUTING.md) · [Execution decisions](decisions/execution.md) · [Releases](maintenance/releases.md) · [Security](../SECURITY.md)
+[Contributing](../CONTRIBUTING.md) · [Execution decisions](decisions/execution.md) · [Git workflow](maintenance/git-workflow.md) · [Releases](maintenance/releases.md) · [Security](../SECURITY.md)
